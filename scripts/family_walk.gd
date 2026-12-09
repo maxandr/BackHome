@@ -9,9 +9,10 @@ extends Node2D
 const BG_COLOR := Color(0.012, 0.008, 0.03)
 const GROUND_FILL := Color(0.02, 0.025, 0.05)
 const GROUND_COLOR := Color(0.15, 0.9, 0.65)
-const GRASS_COLOR := Color(0.15, 0.75, 0.45, 0.7)
-const MID_TREE_COLOR := Color(0.1, 0.95, 0.6)
-const BACK_TREE_COLOR := Color(0.3, 0.35, 0.95, 0.3)
+const GRASS_COLOR := Color(0.15, 0.75, 0.45, 0.45)
+# The forest is scenery: dim and deep, so only the characters burn bright.
+const MID_TREE_COLOR := Color(0.05, 0.7, 0.55, 0.4)
+const BACK_TREE_COLOR := Color(0.3, 0.1, 0.9, 0.22)
 const STAR_COLOR := Color(0.8, 0.85, 1.0)
 const MOON_COLOR := Color(0.85, 0.9, 1.0)
 const FIREFLY_COLOR := Color(0.85, 1.0, 0.35)
@@ -44,6 +45,7 @@ const END_TIME := 28.0
 # --- Camera ---
 const CAMERA_Y := -140.0
 const CAMERA_EASE := 1.8
+const WALK_LEAD := 140.0            # While the family walks the camera looks this far ahead: they walk in the left third.
 const ZOOM_WALK := 1.5
 const ZOOM_REVEAL := 1.25
 const ZOOM_ASK := 1.6
@@ -61,9 +63,11 @@ const BACK_TREE_HEIGHT := Vector2(200.0, 340.0)
 const BACK_PARALLAX := 0.5
 const SKY_PARALLAX := 0.95
 const TREE_TIERS := 3
-const TREE_LINE := 2.0
-const TREE_GLOW := 8.0
-const TREE_GLOW_ALPHA := 0.12
+const TREE_LINE := 1.5
+const TREE_GLOW_STRENGTH := 0.35       # Halo strength of the trees relative to a full NeonLine halo.
+const GROUND_LINE := 2.0
+const MOON_LINE := 2.0
+const MOON_POINTS := 64
 const GROUND_RANGE := Vector2(-800.0, 2400.0)
 const GRASS_STEP := Vector2(6.0, 14.0)
 const GRASS_HEIGHT := Vector2(4.0, 10.0)
@@ -205,9 +209,9 @@ func _build_glow_layer() -> void:
 
 
 func _build_camera() -> void:
-	_cam_focus = _family_x
+	_cam_focus = _walk_x
 	_camera = Camera2D.new()
-	_camera.position = Vector2(_family_x(), CAMERA_Y)
+	_camera.position = Vector2(_walk_x(), CAMERA_Y)
 	_camera.zoom = Vector2(_cam_zoom, _cam_zoom)
 	add_child(_camera)
 	_camera.make_current()
@@ -378,6 +382,11 @@ func _family_x() -> float:
 	return (_father.pos.x + _kid.pos.x + _mother.pos.x) / 3.0
 
 
+## Ahead of the walking family, leaving room in the direction they walk.
+func _walk_x() -> float:
+	return _family_x() + WALK_LEAD
+
+
 func _reveal_x() -> float:
 	return (_kid.pos.x + FRIEND_XS[1]) * 0.5
 
@@ -499,10 +508,10 @@ func _update_effects(delta: float) -> void:
 func _draw() -> void:
 	_draw_sky()
 	for layer in _layers:
-		_draw_tree_layer(self, layer, TREE_LINE, 1.0)
+		_draw_tree_layer(self, layer, TREE_LINE)
 	draw_rect(Rect2(GROUND_RANGE.x, 0.0, GROUND_RANGE.y - GROUND_RANGE.x, 1000.0), GROUND_FILL)
 	draw_multiline(_grass, GRASS_COLOR, 1.0, true)
-	draw_line(Vector2(GROUND_RANGE.x, 0.0), Vector2(GROUND_RANGE.y, 0.0), GROUND_COLOR, 2.0, true)
+	NeonLine.tube(self, _ground_line(), GROUND_COLOR, GROUND_LINE)
 
 	for a in _actors:
 		a.draw(self, BG_COLOR)
@@ -520,10 +529,10 @@ func _draw() -> void:
 
 func _draw_glow() -> void:
 	var g := _glow
-	_draw_moon_glow(g)
+	NeonLine.halo(g, _moon_points(), MOON_COLOR, MOON_LINE)
 	for layer in _layers:
-		_draw_tree_layer(g, layer, TREE_GLOW, TREE_GLOW_ALPHA)
-	g.draw_line(Vector2(GROUND_RANGE.x, 0.0), Vector2(GROUND_RANGE.y, 0.0), Color(GROUND_COLOR, 0.25), 9.0)
+		_draw_tree_layer(g, layer, TREE_LINE, true)
+	NeonLine.halo(g, _ground_line(), GROUND_COLOR, GROUND_LINE)
 	for i in _fireflies.size():
 		var p := _firefly_pos(i)
 		var a := 0.5 + 0.5 * sin(_time * 2.3 + _firefly_phase[i] * 3.0)
@@ -536,10 +545,16 @@ func _draw_glow() -> void:
 		g.draw_circle(p.pos, p.size * 3.0, Color(p.color, 0.25 * p.life / p.max_life))
 
 
-func _draw_moon_glow(g: CanvasItem) -> void:
+func _ground_line() -> PackedVector2Array:
+	return PackedVector2Array([Vector2(GROUND_RANGE.x, 0.0), Vector2(GROUND_RANGE.y, 0.0)])
+
+
+func _moon_points() -> PackedVector2Array:
 	var moon := _sky_offset() + MOON_POS
-	g.draw_circle(moon, MOON_RADIUS * 2.2, Color(MOON_COLOR, 0.02))
-	g.draw_circle(moon, MOON_RADIUS * 1.3, Color(MOON_COLOR, 0.04))
+	var points := PackedVector2Array()
+	for i in MOON_POINTS + 1:
+		points.append(moon + Vector2.from_angle(TAU * i / MOON_POINTS) * MOON_RADIUS)
+	return points
 
 
 ## Sky drawn almost fixed to the camera: it moves at (1 - SKY_PARALLAX) of the camera speed.
@@ -553,18 +568,22 @@ func _draw_sky() -> void:
 		var tw := 0.45 + 0.35 * sin(_time * (1.0 + i % 5) + i)
 		draw_circle(off + _stars[i], 0.9 + (i % 3) * 0.4, Color(STAR_COLOR, tw), true, -1.0, true)
 	var moon := off + MOON_POS
-	draw_arc(moon, MOON_RADIUS, 0.0, TAU, 64, MOON_COLOR, 2.0, true)
+	NeonLine.tube(self, _moon_points(), MOON_COLOR, MOON_LINE)
 	# Crescent: a second arc offset inward.
 	draw_arc(moon + Vector2(10.0, -6.0), MOON_RADIUS * 0.85, PI * 0.55, PI * 1.45, 32,
 		Color(MOON_COLOR, 0.5), 1.5, true)
 
 
-func _draw_tree_layer(ci: CanvasItem, layer: TreeLayer, width: float, alpha: float) -> void:
+## Draws a tree layer's lines, or with `halo` their dimmed NeonLine halos.
+func _draw_tree_layer(ci: CanvasItem, layer: TreeLayer, width: float, halo := false) -> void:
 	var cam_x := _camera.position.x if _camera != null else 0.0
 	ci.draw_set_transform(Vector2(cam_x * (1.0 - layer.parallax), 0.0))
 	for i in layer.lines.size():
 		var col := layer.colors[i]
-		ci.draw_polyline(layer.lines[i], Color(col, col.a * alpha), width, true)
+		if halo:
+			NeonLine.halo(ci, layer.lines[i], col, width, col.a * TREE_GLOW_STRENGTH)
+		else:
+			ci.draw_polyline(layer.lines[i], col, width, true)
 	ci.draw_set_transform(Vector2.ZERO)
 
 

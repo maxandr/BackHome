@@ -10,15 +10,8 @@ const CIRCLE_POINTS := 48
 const MOOD_BLEND_TIME := 0.4
 
 const LINE_WIDTH := 3.0
-const GLOW_WIDTH := 11.0
-const GLOW_ALPHA := 0.22
-const HALO_ALPHA := 0.05
 const FILL_TINT := 0.08             # How much of the line color tints the body fill.
 
-const WALK_STEP_LENGTH := 26.0      # World units per step.
-const WALK_BOB := 0.07              # Step bob, relative to half height.
-const WALK_TILT := 0.07             # Step sway, rad.
-const WALK_SETTLE := 8.0            # How fast an unfinished step settles after stopping, rad/s.
 const LOOK_LEAN := 0.08             # Bend toward what the actor looks at (top shift, relative to height).
 const LEAN_EASE := 5.0              # How fast the lean follows, 1/s.
 const NOD_TIME := 1.6               # Whole nod: NOD_COUNT bends of the top while the base stays put.
@@ -41,7 +34,6 @@ var _top: float                     ## Distance from the shape's centre to its h
 var _mood: MoodBlend
 var _gaze := Callable()             ## Returns the world point to look at; invalid = look ahead.
 var _time := 0.0
-var _walk_phase := 0.0
 var _lean := 0.0
 var _jump_y := 0.0
 var _jump_v := 0.0
@@ -136,13 +128,7 @@ func update(delta: float) -> void:
 	_time += delta
 	_mood.advance(delta)
 	var dx := target_x - pos.x
-	var step := signf(dx) * minf(absf(dx), speed * delta)
-	pos.x += step
-	if absf(dx) > 0.01:
-		_walk_phase = fmod(_walk_phase + absf(step) / WALK_STEP_LENGTH * PI, TAU)
-	else:
-		# Finish the step instead of snapping: ease to the nearest standing pose.
-		_walk_phase = move_toward(_walk_phase, roundf(_walk_phase / PI) * PI, WALK_SETTLE * delta)
+	pos.x += signf(dx) * minf(absf(dx), speed * delta)
 
 	var lean_to := 0.0
 	if _gaze.is_valid():
@@ -167,8 +153,7 @@ func update(delta: float) -> void:
 # --- Geometry ---
 
 func center() -> Vector2:
-	var bob := -absf(sin(_walk_phase)) * WALK_BOB * _bottom
-	return pos + Vector2(0.0, -_bottom + _jump_y + bob) \
+	return pos + Vector2(0.0, -_bottom + _jump_y) \
 		+ _mood.center_offset(_time) * mood_scale
 
 
@@ -191,13 +176,8 @@ func _bend() -> float:
 	return _lean + facing * NOD_BEND * _nod_amount()
 
 
-func _tilt() -> float:
-	return sin(_walk_phase) * WALK_TILT
-
-
 func _world_outline() -> PackedVector2Array:
 	var c := center()
-	var tilt := _tilt()
 	var height := _top + _bottom
 	var bend := _bend()
 	var points := PackedVector2Array()
@@ -210,7 +190,7 @@ func _world_outline() -> PackedVector2Array:
 		var up := clampf((_bottom - p.y) / height, 0.0, 1.0)
 		var shift := bend * up * up * height
 		q += Vector2(shift, absf(shift) * BEND_DROP)
-		points[i] = c + q.rotated(tilt)
+		points[i] = c + q
 	points[_outline.size()] = points[0]
 	return points
 
@@ -218,9 +198,7 @@ func _world_outline() -> PackedVector2Array:
 # --- Drawing ---
 
 func draw_glow(ci: CanvasItem) -> void:
-	var col := color()
-	ci.draw_polyline(_world_outline(), Color(col, GLOW_ALPHA), GLOW_WIDTH, true)
-	ci.draw_circle(center(), (_top + _bottom) * 0.9, Color(col, HALO_ALPHA))
+	NeonLine.halo(ci, _world_outline(), color(), LINE_WIDTH)
 
 
 ## `backdrop` is the scene's background color: the body is filled with it, lightly tinted, so what is behind
@@ -229,7 +207,7 @@ func draw(ci: CanvasItem, backdrop: Color) -> void:
 	var col := color()
 	var points := _world_outline()
 	ci.draw_colored_polygon(points.slice(0, points.size() - 1), backdrop.lerp(col, FILL_TINT))
-	ci.draw_polyline(points, col, LINE_WIDTH, true)
-	# Round joints: thick polylines leave notches at sharp corners.
+	# Round joints under the tube: thick polylines leave notches at sharp corners.
 	for p in points:
 		ci.draw_circle(p, LINE_WIDTH * 0.5, col, true, -1.0, true)
+	NeonLine.tube(ci, points, col, LINE_WIDTH)

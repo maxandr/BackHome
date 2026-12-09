@@ -98,8 +98,8 @@ replays it at once.
 - Timeline: `_build_cues` is the whole story as data, a list of `[time, Callable]` sorted by time; `_process` fires
   each cue once when `_time` passes it. A new beat is a new cue. Positions are on the ground line `y = 0`.
 - Characters are `ToonActor` data classes ([toon_actor.gd](../scripts/toon_actor.gd)): a faceless outline of any
-  shape (`circle`, `triangle`, `rect`, resampled so moods bend straight edges smoothly) that walks toward
-  `target_x` with a step bob and sway and `jump()`s. Leaning and nodding are a bend, not a rotation: the base stays
+  shape (`circle`, `triangle`, `rect`, resampled so moods bend straight edges smoothly) that glides
+  along the ground toward `target_x` at a steady speed, with no step bob or sway, and `jump()`s. Leaning and nodding are a bend, not a rotation: the base stays
   on the ground and higher points shift toward the facing side (quadratically with height) and drop a little
   (`_bend`). It leans by `LOOK_LEAN` toward what it looks at (gaze `Callable`: `look_at`, `look_at_actor`,
   `look_ahead`); `nod()` bends the top by `NOD_BEND` `NOD_COUNT` times over `NOD_TIME`. The outline moves with a
@@ -109,11 +109,15 @@ replays it at once.
 - The ball game: the holder throws after `HOLD_TIME` along an arc to another player (`_next_catcher` forces the
   first pass to the child after it joins); throwing and catching make a small jump; the ball rests on the holder's
   head. The children lean toward the ball.
-- Camera: a `Camera2D` eases its x toward a focus `Callable` (`_family_x`, `_reveal_x`, `_play_x`) and its zoom
+- Camera: a `Camera2D` eases its x toward a focus `Callable` (`_walk_x`: `WALK_LEAD` ahead of the
+  walking family so they walk in the left third; `_family_x`, `_reveal_x`, `_play_x`) and its zoom
   toward `_cam_zoom`; cues switch them.
 - Rendering: two layers of neon pines (back layer with `BACK_PARALLAX`, mid layer with a gap at `CLEARING`), a
   ground line with grass, stars and a moon that nearly follow the camera, fireflies. Halos go to an additive glow
-  layer behind the root, as in the arena. Bodies are filled with the background color so trees do not show through.
+  layer behind the root, as in the arena. The forest is deliberately dim and thin (low-alpha colors, a weak halo by
+  `TREE_GLOW_STRENGTH`) so the characters are the brightest thing on screen. Characters, the ground and the moon are
+  drawn as neon tubes with `NeonLine` ([neon_line.gd](../scripts/neon_line.gd)): `tube` draws the line with a
+  near-white core, `halo` draws stacked strokes of growing width on the glow layer. Bodies are filled with the background color so trees do not show through.
   Effects are inner classes of the root: confetti `Particle` and the surprise `Spark`.
 
 ## Enemies

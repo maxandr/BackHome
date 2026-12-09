@@ -31,3 +31,4 @@ Details: [Architecture](../Architecture.md#family-walk).
 |---|---|---|
 | [family_walk.gd](../../scripts/family_walk.gd) | node script (`Node2D`) | Root of the family walk cartoon: story timeline of cues, actors, ball game, camera, forest, effects (confetti, surprise spark), drawing and glow layer |
 | [toon_actor.gd](../../scripts/toon_actor.gd) | data class (`ToonActor`, `RefCounted`) | Faceless cartoon character: outline of any shape bent by a mood, walking, jump, leaning toward its gaze and nodding as a bend with a fixed base; draws itself and its glow through a passed `CanvasItem` |
+| [neon_line.gd](../../scripts/neon_line.gd) | static helpers (`NeonLine`, `RefCounted`) | Neon tube look for a polyline: `halo` (stacked strokes on an additive layer, corners rounded so wide joints do not spike) and `tube` (line with a near-white core); used by the family walk and `ToonActor` |
