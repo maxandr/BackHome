@@ -12,6 +12,7 @@
 ```
 $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console.exe"
 & $godot --path .                     # run the game
+& $godot --path . res://emotion_lab.tscn   # run the emotion lab
 & $godot --path . --headless --quit   # check that scripts load
 ```
 
@@ -31,6 +32,9 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
   touching a dart costs a life and the ring blinks; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
   Darts get more numerous and faster over about a minute.
+- Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, from either map.
+- Emotion lab check (`emotion_lab.tscn`, F6): only the ring is on screen, zoomed in; it starts as the plain ring (1);
+  2 / 3 / 4 switch fear / joy / anger with a short cross-fade; the ring moves with WASD.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
 
 ## Documentation check

@@ -22,8 +22,12 @@ adds polling code with every hotkey. The same rule was adopted in the previous p
 
 ## Status
 Accepted and implemented. Actions: `move_left` / `move_right` / `move_up` / `move_down` (WASD, arrows, gamepad
-D-pad and left stick) and `restart` (R, Enter, keypad Enter, Space, left click, gamepad A and Start).
-[neon_arena.gd](../../scripts/neon_arena.gd) names them in `ACTION_*` constants.
+D-pad and left stick), `restart` (R, Enter, keypad Enter, Space, left click, gamepad A and Start) and, for the
+emotion lab, `emotion_neutral` / `emotion_fear` / `emotion_joy` / `emotion_anger` (1 / 2 / 3 / 4, gamepad
+A / X / Y / B), and the map switch
+actions `map_1` / `map_2` (numpad 1 / 2; [ADR 0004](0004-map-switcher-autoload.md)).
+[input_actions.gd](../../scripts/input_actions.gd) (`InputActions`) names them in constants shared by all scenes
+and reads the movement vector (`InputActions.move_vector()`).
 
 ## Rejected
 - Polling `Input.is_action_just_pressed` in `_process`: still per-frame polling in every script.

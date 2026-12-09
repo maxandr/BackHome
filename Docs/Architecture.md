@@ -14,6 +14,14 @@ script ([ADR 0003](Decisions/0003-enemies-in-own-scripts.md)). The player is the
 the same way (a `class_name` data class or a helper `RefCounted`), and the root script keeps the frame flow.
 Dependencies point one way: systems never call back into the root script's drawing or HUD code.
 
+## Maps
+
+- Maps: the arena ([2dScene.tscn](../2dScene.tscn), main scene) and the [emotion lab](#emotion-lab)
+  ([emotion_lab.tscn](../emotion_lab.tscn)). Each is a scene with one root script that builds everything itself.
+- The `MapSwitcher` autoload ([map_switcher.gd](../scripts/map_switcher.gd)) switches maps on the `map_*` actions
+  (numpad 1 — arena, numpad 2 — emotion lab) with `change_scene_to_file`; a switch reloads the map from scratch
+  ([ADR 0004](Decisions/0004-map-switcher-autoload.md)). A new map is an entry in `MAPS` plus an Input Map action.
+
 ## Frame flow
 
 - `_ready()` sets the clear color, creates the helper nodes (background, glow layer, HUD) and calls `_reset()`.
@@ -42,14 +50,34 @@ Dependencies point one way: systems never call back into the root script's drawi
   shot is due), `muzzle_pos(aim_dir)`, `take_hit() -> bool` (true if it took the last life), `is_alive()`,
   `can_be_hit()`, `draw(ci)`.
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
-  stick gives partial speed) in `_input_vector` and passes them to `Player.update`, which moves at up to `SPEED`
-  and clamps the ring to the viewport.
+  stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
+  and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds
+  (the viewport in the arena).
 - Auto-fire: the root picks the nearest on-screen dart (`_find_target`) and leads it by the bullet's travel time
   (`_predict_position`); `tick_fire` decides when to shoot (every `FIRE_INTERVAL`, carrying the remainder so the rate
   does not depend on the frame rate) and `_fire_bullet` spawns the bullet at `muzzle_pos`.
 - Lives: `MAX_LIVES`. Touching a dart (`Dart.overlaps_circle`) costs a life, kills that dart (no score) and gives
   `INVULN_TIME` of invulnerability (the ring blinks at `BLINK_RATE`). At zero lives `_game_over()` shows the score.
 - Look: a plain ring (`draw_arc`, `RADIUS`, `RING_WIDTH`) with no glow halo.
+
+## Emotion lab
+
+A separate scene, [emotion_lab.tscn](../emotion_lab.tscn) with [emotion_lab.gd](../scripts/emotion_lab.gd), not the
+main scene: only the player ring on a plain background, no enemies, HUD or decorations.
+
+- The ring is a `Player` (movement only, bounded by `MAP_SIZE`); a `Camera2D` with `CAMERA_ZOOM` follows it. The
+  ring is zoomed in by the camera, never scaled: it keeps `Player.RADIUS` and `Player.RING_WIDTH`.
+- Emotions are `RingMood` presets ([ring_mood.gd](../scripts/ring_mood.gd)): `NEUTRAL` (the plain ring in
+  `Player.COLOR`, no motion), `FEAR` (pale blue, shrunk, uneven fine shiver on high harmonics, flinches and shake, no
+  regular waves), `JOY` (yellow, round, hopping with squash on landing and stretch in the air), `ANGER` (red, five
+  rotating spikes, heartbeat pulse).
+  A mood is data: `radius_offset(angle, t)` gives the outline's radius change (waves, shiver, pulse, squash),
+  `center_offset(t)` the hop and shake.
+  A new emotion is a new preset dictionary, not new code.
+- `_unhandled_input` switches mood on `emotion_neutral` / `emotion_fear` / `emotion_joy` / `emotion_anger`
+  (1 / 2 / 3 / 4); the old and new moods are cross-faded over `MOOD_BLEND_TIME`. Starts neutral.
+- `_update_ring` samples `RING_POINTS` radii each frame; `_draw` draws the ring as a band of quads along the radius
+  (`draw_colored_polygon`), because `draw_polyline` leaves joint artifacts on sharp waves.
 
 ## Enemies
 

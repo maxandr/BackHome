@@ -1,0 +1,21 @@
+class_name InputActions
+extends RefCounted
+## Input Map action names shared by the scenes (ADR 0002) and the movement vector read from them.
+## Bindings live in project.godot [input]; gameplay code never names keys.
+
+const MOVE_LEFT := &"move_left"
+const MOVE_RIGHT := &"move_right"
+const MOVE_UP := &"move_up"
+const MOVE_DOWN := &"move_down"
+const RESTART := &"restart"
+const EMOTION_NEUTRAL := &"emotion_neutral"
+const EMOTION_FEAR := &"emotion_fear"
+const EMOTION_JOY := &"emotion_joy"
+const EMOTION_ANGER := &"emotion_anger"
+const MAP_1 := &"map_1"
+const MAP_2 := &"map_2"
+
+
+## Length is capped at 1, so diagonals are not faster; analog sticks give partial speed.
+static func move_vector() -> Vector2:
+	return Input.get_vector(MOVE_LEFT, MOVE_RIGHT, MOVE_UP, MOVE_DOWN)

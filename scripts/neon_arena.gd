@@ -1,13 +1,7 @@
 extends Node2D
 ## Neon arena: a small neon ring auto-fires at flying neon darts.
 ## Move: WASD / arrows / gamepad. Restart after game over: R, Enter, Space, click or gamepad A / Start.
-## Bindings are Input Map actions in project.godot (ADR 0002).
-
-const ACTION_MOVE_LEFT := &"move_left"
-const ACTION_MOVE_RIGHT := &"move_right"
-const ACTION_MOVE_UP := &"move_up"
-const ACTION_MOVE_DOWN := &"move_down"
-const ACTION_RESTART := &"restart"
+## Bindings are Input Map actions in project.godot (ADR 0002); their names are in InputActions.
 
 const BG_COLOR := Color(0.015, 0.01, 0.035)
 const GRID_COLOR := Color(0.45, 0.25, 1.0, 0.07)
@@ -165,7 +159,7 @@ func _reset() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _player.is_alive() and event.is_action_pressed(ACTION_RESTART):
+	if not _player.is_alive() and event.is_action_pressed(InputActions.RESTART):
 		get_viewport().set_input_as_handled()
 		_reset()
 
@@ -196,13 +190,8 @@ func _process(delta: float) -> void:
 
 # --- Player ---------------------------------------------------------------
 
-func _input_vector() -> Vector2:
-	# Length is capped at 1, so diagonals are not faster; analog sticks give partial speed.
-	return Input.get_vector(ACTION_MOVE_LEFT, ACTION_MOVE_RIGHT, ACTION_MOVE_UP, ACTION_MOVE_DOWN)
-
-
 func _update_player(delta: float) -> void:
-	_player.update(delta, _input_vector(), get_viewport_rect())
+	_player.update(delta, InputActions.move_vector(), get_viewport_rect())
 	if not _player.is_alive():
 		return
 	var target := _find_target()
