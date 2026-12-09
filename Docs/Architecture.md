@@ -2,15 +2,16 @@
 
 ## Modules
 
-The whole game is one script, [neon_arena.gd](../scripts/neon_arena.gd), attached to the root `Node2D` of
+The game is driven by one script, [neon_arena.gd](../scripts/neon_arena.gd), attached to the root `Node2D` of
 [2dScene.tscn](../2dScene.tscn) (the main scene). The scene file holds no gameplay nodes
 ([ADR 0001](Decisions/0001-code-drawn-single-script-arena.md)). The script is split into sections by comment
-headers: constants, data classes, state, setup, `--- Player ---`, `--- Snakes ---`, `--- Bullets & effects ---`,
+headers: constants, data classes, state, setup, `--- Player ---`, `--- Enemies ---`, `--- Bullets & effects ---`,
 `--- Drawing ---`. Update functions change state only; drawing functions read state only.
 
-When the script outgrows one file, a system moves into its own script under `scripts/` (a `class_name` data class
-or a helper `RefCounted`), and the root script keeps the frame flow. Dependencies point one way: systems never
-call back into the root script's drawing or HUD code.
+Enemy types live in their own scripts under `scripts/`: [dart.gd](../scripts/dart.gd) is the first extracted
+script ([ADR 0003](Decisions/0003-enemies-in-own-scripts.md)). When another system outgrows the root file it moves
+the same way (a `class_name` data class or a helper `RefCounted`), and the root script keeps the frame flow.
+Dependencies point one way: systems never call back into the root script's drawing or HUD code.
 
 ## Frame flow
 
@@ -18,14 +19,14 @@ call back into the root script's drawing or HUD code.
 - `_process(delta)` each frame:
   1. advances `_time` and the invulnerability timer;
   2. while alive: `_update_player`, `_update_spawning`;
-  3. `_update_snake` for every snake, `_update_bullets`;
-  4. `_check_bullet_hits`, then `_check_player_hits` while alive;
-  5. `_update_effects`, `_remove_dead_snakes` (snakes are only marked `dead` during the frame and removed here);
+  3. `Dart.update` for every dart, `_update_bullets`;
+  4. `_check_bullet_hits`, `_remove_spent_bullets`, then `_check_player_hits` while alive;
+  5. `_update_effects`, `_remove_dead_darts` (darts are only marked `dead` during the frame and removed here);
   6. decays screen shake and offsets the root `position` by it, updates the score label;
   7. queues a redraw of the root, `_glow` and `_bg`.
 - Game state is held in `_`-prefixed members of the root script. `_reset()` re-initialises all of it; a restart
   is `_reset()` and nothing else, so every new piece of state must be reset there.
-- After game over (`_alive == false`) the world keeps simulating (snakes, effects) but the player does not move,
+- After game over (`_alive == false`) the world keeps simulating (darts, effects) but the player does not move,
   shoot or take hits; `_unhandled_input` restarts on the `restart` action (R, Enter, Space, left click,
   gamepad A / Start; [ADR 0002](Decisions/0002-input-map-actions.md)).
 
@@ -33,26 +34,38 @@ call back into the root script's drawing or HUD code.
 
 - A glowing orb of `PLAYER_RADIUS`, moved at up to `PLAYER_SPEED` by the `move_*` actions (WASD, arrows, gamepad
   D-pad / left stick; `Input.get_vector`, so a stick gives partial speed) and clamped to the viewport.
-- Auto-fire: every `FIRE_INTERVAL` it shoots at the nearest snake whose head is on screen (`_find_target`),
-  leading the target by the bullet's travel time (`_predict_head`). `_aim_dir` also drives the aim notch.
-- Lives: `PLAYER_MAX_LIVES`. Touching any snake segment costs a life, kills that snake (no score) and gives
-  `INVULN_TIME` of invulnerability (the orb blinks). At zero lives `_game_over()` shows the score.
+- Auto-fire: every `FIRE_INTERVAL` it shoots at the nearest dart that is on screen (`_find_target`), leading the
+  target by the bullet's travel time (`_predict_position`). The fire timer carries its remainder, so the rate does
+  not depend on the frame rate. `_aim_dir` also drives the aim notch.
+- Lives: `PLAYER_MAX_LIVES`. Touching a dart (`Dart.overlaps_circle`) costs a life, kills that dart (no score) and
+  gives `INVULN_TIME` of invulnerability (the orb blinks). At zero lives `_game_over()` shows the score.
 
-## Snakes
+## Enemies
 
-- `Snake` is a data class: a chain of `segments` (head first) and steering parameters. Its methods `radius_at`
-  (head `HEAD_RADIUS` tapering to `TAIL_RADIUS`) and `move_dir` (heading plus a sine wiggle) use the script's
-  constants, so changing those constants changes snakes too.
-- Spawning (`_update_spawning`): the cap grows from 3 by one every 15 s up to 10; the interval shrinks from 2.4 s
-  to 0.7 s. Snakes enter from a random screen edge heading to the centre; speed and length grow with `_time`.
-- Steering (`_update_snake`): the head turns at `turn_rate` toward a point orbiting the player; the orbit radius
-  pulses, so snakes periodically dive in. Every other segment trails the previous one at `SEGMENT_SPACING`.
-- Damage: a bullet hit scores 10, flashes the snake and pops its tail segment; at `MIN_SEGMENTS` the next hit
-  kills it for 100 more.
+- `Dart` ([dart.gd](../scripts/dart.gd), `class_name`, `RefCounted`) is an arrowhead enemy: a data class that
+  updates, collides and draws itself. It knows nothing about the root script, nodes or the viewport.
+- Contract (the names a future enemy type should share): `_init(start, start_heading, speed_bonus)`,
+  `update(delta, player_pos)`, `velocity()`, `overlaps_circle(center, radius)`, `hits_segment(from, to, radius)`,
+  `take_hit() -> bool` (true if it killed), `kill()`, `outline_points()`, `draw(ci)`, `draw_glow(ci)`, plus the
+  state `pos` and `dead` and `Dart.COLOR`. Tuning (size, hit radius, HP, speed ranges, colors) is `const`s in
+  dart.gd.
+- Spawning (`_update_spawning`, `_spawn_dart`; `SPAWN_*` consts): the cap grows from 3 by one every 15 s up to 10;
+  the interval shrinks from 2.4 s to 0.7 s. Darts enter from a random screen edge heading to the centre; the speed
+  bonus grows with `_time`.
+- Steering (`Dart.update`): the heading turns at `turn_rate` toward a point orbiting the player; the orbit radius
+  pulses (`DIVE_*`), so darts periodically dive in.
+- HP and hits: a dart has `MAX_HP` (3). `take_hit()` only changes state (HP, flash, `dead`); the root reacts in
+  `_on_dart_hit` (score 10, sparks) and `_on_dart_killed` (100 points if killed by the player, shake, burst along
+  `outline_points()`, ring). Touching the player kills a dart without score. Collision functions only detect and
+  call these event functions.
+- Bullet hits are swept: `hits_segment(prev_pos, pos, BULLET_RADIUS)` tests the segment a bullet travelled this
+  frame, so fast bullets do not tunnel through a dart at a low frame rate.
 
 ## Bullets and effects
 
-- `Bullet`: position, velocity, lifetime (`BULLET_LIFE`); removed when expired or off screen.
+- `Bullet`: position, previous position (`prev_pos`, set before each move, used for the swept hit test), velocity,
+  lifetime (`BULLET_LIFE`); removed when expired or off screen by `_remove_spent_bullets`, which runs after the hit
+  check so a bullet still hits on its last frame.
 - `Particle` (`_burst`) and `Ring` (`_add_ring`) are pure visuals with a lifetime; particles slow down with drag.
 - Screen shake: `_shake` is raised by hits and deaths, decays every frame and jitters the root node's position.
 - Lists are iterated backwards when elements are removed during the loop.
@@ -63,8 +76,9 @@ Everything is drawn with `CanvasItem` draw calls; there are no sprites or textur
 
 - `_bg` (`z_index = -1`) draws the scrolling grid through `_draw_background`.
 - `_glow` (`show_behind_parent`, `CanvasItemMaterial` with additive blend) draws soft halos through `_draw_glow`.
-- The root draws the solid shapes in `_draw`: snakes tail-first so the head is on top, then bullets, particles,
-  rings and the player.
+- The root draws the solid shapes in `_draw`: darts, then bullets, particles, rings and the player.
+- Entities draw themselves through a passed `CanvasItem`: the root calls `d.draw(self)` in `_draw` and
+  `d.draw_glow(_glow)` in `_draw_glow`, so a dart's glow lands on the additive layer.
 - The helper nodes' `draw` signals are connected to the root script's functions, so those functions must draw
   through the helper node (`_bg.draw_line`, `g.draw_circle`), not through the root's own `draw_*`.
 

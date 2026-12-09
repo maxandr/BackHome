@@ -8,8 +8,8 @@ and source files. Verify details against the code before editing.
 | Task | System documentation | Code entry point |
 |---|---|---|
 | Frame flow, game state, restart | [ADR 0001](Decisions/0001-code-drawn-single-script-arena.md) · [Frame flow](Architecture.md#frame-flow) | [neon_arena.gd](../scripts/neon_arena.gd) `_process`, `_reset` |
-| Player orb: movement, auto-aim, firing, lives, invulnerability, game over | [Player](Architecture.md#player) | [neon_arena.gd](../scripts/neon_arena.gd) `_update_player`, `_find_target`, `_check_player_hits` |
-| Neon snakes: spawning, difficulty ramp, orbit-and-dive steering, damage | [Snakes](Architecture.md#snakes) | [neon_arena.gd](../scripts/neon_arena.gd) `Snake`, `_update_spawning`, `_update_snake`, `_damage_snake` |
+| Player orb: movement, auto-aim, firing, lives, invulnerability, game over | [Player](Architecture.md#player) | [neon_arena.gd](../scripts/neon_arena.gd) `_update_player`, `_find_target`, `_predict_position`, `_check_player_hits`, `_on_player_hit` |
+| Neon darts: spawning, difficulty ramp, orbit-and-dive steering, HP, hits, drawing | [Enemies](Architecture.md#enemies) | [dart.gd](../scripts/dart.gd) · [neon_arena.gd](../scripts/neon_arena.gd) `_update_spawning`, `_spawn_dart`, `_on_dart_hit`, `_on_dart_killed` |
 | Bullets, particles, rings, screen shake | [Effects](Architecture.md#bullets-and-effects) | [neon_arena.gd](../scripts/neon_arena.gd) `_update_bullets`, `_burst`, `_add_ring` |
 | Rendering: background grid, additive glow, HUD | [Rendering](Architecture.md#rendering) · [HUD](Architecture.md#hud) | [neon_arena.gd](../scripts/neon_arena.gd) `_draw`, `_draw_glow`, `_draw_background`, `_build_hud` |
 | Input bindings | [ADR 0002](Decisions/0002-input-map-actions.md) | [project.godot](../project.godot) `[input]` |
@@ -32,3 +32,4 @@ Run the [documentation check](Development.md#documentation-check) after changes:
 
 - [0001. One root script builds and draws the arena in code](Decisions/0001-code-drawn-single-script-arena.md)
 - [0002. Input through Input Map actions](Decisions/0002-input-map-actions.md)
+- [0003. Enemy types live in their own scripts](Decisions/0003-enemies-in-own-scripts.md)

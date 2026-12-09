@@ -1,5 +1,7 @@
 # 0001. One root script builds and draws the arena in code
 
+Amended by [ADR 0003](0003-enemies-in-own-scripts.md): enemy types live in their own scripts.
+
 ## Context
 The game is a small neon arena shooter: one player orb, a few dozen snakes and bullets, hundreds of short-lived
 particles. The look is glowing vector shapes, not sprites. A node (or scene instance) per bullet and particle

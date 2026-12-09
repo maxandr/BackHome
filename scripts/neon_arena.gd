@@ -1,5 +1,5 @@
 extends Node2D
-## Neon arena: a small glowing orb auto-fires at flying neon snakes.
+## Neon arena: a small glowing orb auto-fires at flying neon darts.
 ## Move: WASD / arrows / gamepad. Restart after game over: R, Enter, Space, click or gamepad A / Start.
 ## Bindings are Input Map actions in project.godot (ADR 0002).
 
@@ -15,26 +15,64 @@ const GRID_STEP := 48.0
 
 const PLAYER_COLOR := Color(0.25, 1.0, 1.0)
 const BULLET_COLOR := Color(0.65, 1.0, 1.0)
-const ENEMY_COLOR := Color(1.0, 0.1, 0.28)
-const ENEMY_FILL := Color(0.22, 0.01, 0.06)
-const ENEMY_CORE := Color(1.0, 0.6, 0.7)
 
 const PLAYER_RADIUS := 9.0
 const PLAYER_SPEED := 330.0
 const PLAYER_MAX_LIVES := 5
 const INVULN_TIME := 1.5
 const FIRE_INTERVAL := 0.22
+const MUZZLE_OFFSET := 4.0
+const MUZZLE_BURST_COUNT := 2
+const MUZZLE_BURST_SPEED := 90.0
+const MUZZLE_BURST_SIZE := 1.5
+const TARGET_SCREEN_INSET := 12.0
+
 const BULLET_SPEED := 980.0
 const BULLET_LIFE := 1.5
+const BULLET_RADIUS := 3.0
+const BULLET_BOUNDS_MARGIN := 50.0
 
-const SEGMENT_SPACING := 10.0
-const HEAD_RADIUS := 9.0
-const TAIL_RADIUS := 3.0
-const MIN_SEGMENTS := 3
+const HIT_SCORE := 10
+const KILL_SCORE := 100
+
+const SHAKE_PLAYER_HIT := 14.0
+const SHAKE_GAME_OVER := 20.0
+const SHAKE_KILL := 8.0
+const SHAKE_DECAY := 30.0
+
+const HIT_BURST_COUNT := 6
+const HIT_BURST_SPEED := 260.0
+const HIT_BURST_SIZE := 2.5
+const HIT_SPARK_COUNT := 3
+const HIT_SPARK_SPEED := 160.0
+const HIT_SPARK_SIZE := 1.5
+const KILL_BURST_COUNT := 6
+const KILL_BURST_SPEED := 320.0
+const KILL_BURST_SIZE := 3.0
+const KILL_FLASH_COUNT := 14
+const KILL_FLASH_SPEED := 420.0
+const KILL_FLASH_SIZE := 2.0
+const KILL_RING_RADIUS := 110.0
+const KILL_RING_LIFE := 0.5
+const PLAYER_HIT_BURST_COUNT := 24
+const PLAYER_HIT_BURST_SPEED := 380.0
+const PLAYER_HIT_BURST_SIZE := 3.0
+
+const SPAWN_FIRST_DELAY := 0.5
+const SPAWN_MARGIN := 60.0
+const SPAWN_BASE_CAP := 3
+const SPAWN_CAP_STEP_TIME := 15.0
+const SPAWN_MAX_CAP := 10
+const SPAWN_INTERVAL_START := 2.4
+const SPAWN_INTERVAL_MIN := 0.7
+const SPAWN_INTERVAL_DECAY := 0.02
+const SPAWN_SPEED_BONUS_RATE := 0.8
+const SPAWN_SPEED_BONUS_MAX := 60.0
 
 
 class Bullet:
 	var pos: Vector2
+	var prev_pos: Vector2
 	var vel: Vector2
 	var life: float
 
@@ -56,37 +94,12 @@ class Ring:
 	var color: Color
 
 
-class Snake:
-	var segments: Array[Vector2] = []
-	var heading := 0.0
-	var speed := 150.0
-	var turn_rate := 2.4
-	var wiggle_freq := 6.0
-	var wiggle_amp := 0.7
-	var time := 0.0
-	var orbit_angle := 0.0
-	var orbit_speed := 0.6
-	var orbit_radius := 220.0
-	var offset := 0.0
-	var flash := 0.0
-	var dead := false
-
-	func radius_at(i: int) -> float:
-		var n := segments.size()
-		if n <= 1:
-			return HEAD_RADIUS
-		return lerpf(HEAD_RADIUS, TAIL_RADIUS, float(i) / float(n - 1))
-
-	func move_dir() -> Vector2:
-		return Vector2.from_angle(heading + sin(time * wiggle_freq) * wiggle_amp)
-
-
 var _bg: Node2D
 var _glow: Node2D
 var _score_label: Label
 var _center_label: Label
 
-var _snakes: Array[Snake] = []
+var _darts: Array[Dart] = []
 var _bullets: Array[Bullet] = []
 var _particles: Array[Particle] = []
 var _rings: Array[Ring] = []
@@ -99,7 +112,7 @@ var _invuln := 0.0
 var _score := 0
 var _time := 0.0
 var _fire_timer := 0.0
-var _spawn_timer := 1.0
+var _spawn_timer := SPAWN_FIRST_DELAY
 var _shake := 0.0
 
 
@@ -137,7 +150,7 @@ func _build_hud() -> void:
 	_center_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_style_label(_center_label, ENEMY_COLOR.lightened(0.2), 42)
+	_style_label(_center_label, Dart.COLOR.lightened(0.2), 42)
 	layer.add_child(_center_label)
 
 
@@ -151,18 +164,20 @@ func _style_label(label: Label, color: Color, font_size: int) -> void:
 
 
 func _reset() -> void:
-	_snakes.clear()
+	_darts.clear()
 	_bullets.clear()
 	_particles.clear()
 	_rings.clear()
 	_player_pos = get_viewport_rect().size * 0.5
+	_aim_dir = Vector2.RIGHT
 	_alive = true
 	_lives = PLAYER_MAX_LIVES
 	_invuln = INVULN_TIME
 	_score = 0
 	_time = 0.0
 	_fire_timer = 0.0
-	_spawn_timer = 0.5
+	_spawn_timer = SPAWN_FIRST_DELAY
+	_shake = 0.0
 	_center_label.text = ""
 
 
@@ -179,16 +194,17 @@ func _process(delta: float) -> void:
 	if _alive:
 		_update_player(delta)
 		_update_spawning(delta)
-	for s in _snakes:
-		_update_snake(s, delta)
+	for d in _darts:
+		d.update(delta, _player_pos)
 	_update_bullets(delta)
 	_check_bullet_hits()
+	_remove_spent_bullets()
 	if _alive:
 		_check_player_hits()
 	_update_effects(delta)
-	_remove_dead_snakes()
+	_remove_dead_darts()
 
-	_shake = maxf(0.0, _shake - delta * 30.0)
+	_shake = maxf(0.0, _shake - delta * SHAKE_DECAY)
 	position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake
 
 	_score_label.text = "SCORE  %d      LIVES  %d" % [_score, _lives]
@@ -209,166 +225,133 @@ func _update_player(delta: float) -> void:
 	var margin := Vector2(PLAYER_RADIUS, PLAYER_RADIUS)
 	_player_pos = (_player_pos + _input_vector() * PLAYER_SPEED * delta).clamp(margin, size - margin)
 
+	# Carry the remainder over so the fire rate does not depend on the frame rate.
 	_fire_timer -= delta
 	var target := _find_target()
 	if target == null:
+		_fire_timer = maxf(_fire_timer, 0.0)
 		return
-	_aim_dir = (_predict_head(target) - _player_pos).normalized()
+	_aim_dir = (_predict_position(target) - _player_pos).normalized()
 	if _fire_timer <= 0.0:
-		_fire_timer = FIRE_INTERVAL
+		_fire_timer += FIRE_INTERVAL
 		var b := Bullet.new()
-		b.pos = _player_pos + _aim_dir * (PLAYER_RADIUS + 4.0)
+		b.pos = _player_pos + _aim_dir * (PLAYER_RADIUS + MUZZLE_OFFSET)
+		b.prev_pos = b.pos
 		b.vel = _aim_dir * BULLET_SPEED
 		b.life = BULLET_LIFE
 		_bullets.append(b)
-		_burst(b.pos, PLAYER_COLOR, 2, 90.0, 1.5)
+		_burst(b.pos, PLAYER_COLOR, MUZZLE_BURST_COUNT, MUZZLE_BURST_SPEED, MUZZLE_BURST_SIZE)
 
 
-func _find_target() -> Snake:
-	var screen := get_viewport_rect().grow(-12.0)
-	var best: Snake = null
+func _find_target() -> Dart:
+	var screen := get_viewport_rect().grow(-TARGET_SCREEN_INSET)
+	var best: Dart = null
 	var best_dist := INF
-	for s in _snakes:
-		var head := s.segments[0]
-		if not screen.has_point(head):
+	for d in _darts:
+		if not screen.has_point(d.pos):
 			continue
-		var d := head.distance_squared_to(_player_pos)
-		if d < best_dist:
-			best_dist = d
-			best = s
+		var dist := d.pos.distance_squared_to(_player_pos)
+		if dist < best_dist:
+			best_dist = dist
+			best = d
 	return best
 
 
-func _predict_head(s: Snake) -> Vector2:
-	var head := s.segments[0]
-	var t := head.distance_to(_player_pos) / BULLET_SPEED
-	return head + s.move_dir() * s.speed * t
+func _predict_position(d: Dart) -> Vector2:
+	var t := d.pos.distance_to(_player_pos) / BULLET_SPEED
+	return d.pos + d.velocity() * t
 
 
 func _check_player_hits() -> void:
 	if _invuln > 0.0:
 		return
-	for s in _snakes:
-		if s.dead:
+	for d in _darts:
+		if d.dead:
 			continue
-		for i in s.segments.size():
-			var r := s.radius_at(i) + PLAYER_RADIUS
-			if s.segments[i].distance_squared_to(_player_pos) < r * r:
-				_kill_snake(s, false)
-				_lives -= 1
-				_invuln = INVULN_TIME
-				_shake = 14.0
-				_burst(_player_pos, PLAYER_COLOR, 24, 380.0, 3.0)
-				if _lives <= 0:
-					_game_over()
-				return
+		if d.overlaps_circle(_player_pos, PLAYER_RADIUS):
+			d.kill()
+			_on_dart_killed(d, false)
+			_on_player_hit()
+			return
+
+
+func _on_player_hit() -> void:
+	_lives -= 1
+	_invuln = INVULN_TIME
+	_shake = SHAKE_PLAYER_HIT
+	_burst(_player_pos, PLAYER_COLOR, PLAYER_HIT_BURST_COUNT, PLAYER_HIT_BURST_SPEED, PLAYER_HIT_BURST_SIZE)
+	if _lives <= 0:
+		_game_over()
 
 
 func _game_over() -> void:
 	_alive = false
-	_shake = 20.0
+	_shake = SHAKE_GAME_OVER
 	_burst(_player_pos, PLAYER_COLOR, 60, 520.0, 3.5)
 	_burst(_player_pos, Color.WHITE, 20, 300.0, 2.5)
 	_add_ring(_player_pos, PLAYER_COLOR, 160.0, 0.8)
 	_center_label.text = "GAME OVER\nSCORE  %d\n\n[R] / click — restart" % _score
 
 
-# --- Snakes ---------------------------------------------------------------
+# --- Enemies --------------------------------------------------------------
 
 func _update_spawning(delta: float) -> void:
 	_spawn_timer -= delta
-	var max_snakes := mini(3 + int(_time / 15.0), 10)
-	if _spawn_timer <= 0.0 and _snakes.size() < max_snakes:
-		_spawn_snake()
-		_spawn_timer = maxf(0.7, 2.4 - _time * 0.02)
+	var max_darts := mini(SPAWN_BASE_CAP + int(_time / SPAWN_CAP_STEP_TIME), SPAWN_MAX_CAP)
+	if _spawn_timer <= 0.0 and _darts.size() < max_darts:
+		_spawn_dart()
+		_spawn_timer = maxf(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_START - _time * SPAWN_INTERVAL_DECAY)
 
 
-func _spawn_snake() -> void:
+func _spawn_dart() -> void:
 	var size := get_viewport_rect().size
-	var margin := 60.0
 	var start: Vector2
 	match randi() % 4:
-		0: start = Vector2(randf() * size.x, -margin)
-		1: start = Vector2(randf() * size.x, size.y + margin)
-		2: start = Vector2(-margin, randf() * size.y)
-		_: start = Vector2(size.x + margin, randf() * size.y)
-
-	var s := Snake.new()
-	s.heading = (size * 0.5 - start).angle()
-	s.speed = randf_range(130.0, 190.0) + minf(_time * 0.8, 60.0)
-	s.turn_rate = randf_range(2.0, 3.0)
-	s.wiggle_freq = randf_range(5.0, 7.5)
-	s.wiggle_amp = randf_range(0.5, 0.85)
-	s.orbit_angle = randf() * TAU
-	s.orbit_speed = randf_range(0.4, 0.9) * (1.0 if randf() < 0.5 else -1.0)
-	s.orbit_radius = randf_range(180.0, 320.0)
-	s.offset = randf() * TAU
-	s.time = randf() * 10.0
-
-	var count := randi_range(8, 13) + mini(int(_time / 20.0), 6)
-	var back := -Vector2.from_angle(s.heading)
-	for i in count:
-		s.segments.append(start + back * SEGMENT_SPACING * i)
-	_snakes.append(s)
+		0: start = Vector2(randf() * size.x, -SPAWN_MARGIN)
+		1: start = Vector2(randf() * size.x, size.y + SPAWN_MARGIN)
+		2: start = Vector2(-SPAWN_MARGIN, randf() * size.y)
+		_: start = Vector2(size.x + SPAWN_MARGIN, randf() * size.y)
+	var heading := (size * 0.5 - start).angle()
+	var speed_bonus := minf(_time * SPAWN_SPEED_BONUS_RATE, SPAWN_SPEED_BONUS_MAX)
+	_darts.append(Dart.new(start, heading, speed_bonus))
 
 
-func _update_snake(s: Snake, delta: float) -> void:
-	s.time += delta
-	s.flash = maxf(0.0, s.flash - delta * 5.0)
-	s.orbit_angle += s.orbit_speed * delta
-
-	# Circle around the player, periodically tightening the orbit to dive in.
-	var dive := 0.1 + 0.9 * (0.5 + 0.5 * sin(s.time * 0.35 + s.offset))
-	var target := _player_pos + Vector2.from_angle(s.orbit_angle) * s.orbit_radius * dive
-	s.heading = rotate_toward(s.heading, (target - s.segments[0]).angle(), s.turn_rate * delta)
-	s.segments[0] += s.move_dir() * s.speed * delta
-
-	# Each segment trails the previous one at a fixed distance.
-	for i in range(1, s.segments.size()):
-		var d := s.segments[i] - s.segments[i - 1]
-		if d.length_squared() > 0.0001:
-			s.segments[i] = s.segments[i - 1] + d.normalized() * SEGMENT_SPACING
+func _on_dart_hit(_d: Dart, hit_pos: Vector2) -> void:
+	_score += HIT_SCORE
+	_burst(hit_pos, Dart.COLOR, HIT_BURST_COUNT, HIT_BURST_SPEED, HIT_BURST_SIZE)
+	_burst(hit_pos, BULLET_COLOR, HIT_SPARK_COUNT, HIT_SPARK_SPEED, HIT_SPARK_SIZE)
 
 
-func _damage_snake(s: Snake, hit_pos: Vector2) -> void:
-	s.flash = 1.0
-	_score += 10
-	_burst(hit_pos, ENEMY_COLOR, 6, 260.0, 2.5)
-	_burst(hit_pos, BULLET_COLOR, 3, 160.0, 1.5)
-	if s.segments.size() > MIN_SEGMENTS:
-		var tail: Vector2 = s.segments.pop_back()
-		_burst(tail, ENEMY_COLOR, 5, 140.0, 2.0)
-	else:
-		_kill_snake(s, true)
-
-
-func _kill_snake(s: Snake, by_player: bool) -> void:
-	if s.dead:
-		return
-	s.dead = true
+func _on_dart_killed(d: Dart, by_player: bool) -> void:
 	if by_player:
-		_score += 100
-	_shake = maxf(_shake, 8.0)
-	for seg in s.segments:
-		_burst(seg, ENEMY_COLOR, 6, 320.0, 3.0)
-	_burst(s.segments[0], Color.WHITE, 14, 420.0, 2.0)
-	_add_ring(s.segments[0], ENEMY_COLOR, 110.0, 0.5)
+		_score += KILL_SCORE
+	_shake = maxf(_shake, SHAKE_KILL)
+	for p in d.outline_points():
+		_burst(p, Dart.COLOR, KILL_BURST_COUNT, KILL_BURST_SPEED, KILL_BURST_SIZE)
+	_burst(d.pos, Color.WHITE, KILL_FLASH_COUNT, KILL_FLASH_SPEED, KILL_FLASH_SIZE)
+	_add_ring(d.pos, Dart.COLOR, KILL_RING_RADIUS, KILL_RING_LIFE)
 
 
-func _remove_dead_snakes() -> void:
-	for i in range(_snakes.size() - 1, -1, -1):
-		if _snakes[i].dead:
-			_snakes.remove_at(i)
+func _remove_dead_darts() -> void:
+	for i in range(_darts.size() - 1, -1, -1):
+		if _darts[i].dead:
+			_darts.remove_at(i)
 
 
 # --- Bullets & effects ----------------------------------------------------
 
 func _update_bullets(delta: float) -> void:
-	var bounds := get_viewport_rect().grow(50.0)
-	for i in range(_bullets.size() - 1, -1, -1):
-		var b := _bullets[i]
+	for b in _bullets:
+		b.prev_pos = b.pos
 		b.pos += b.vel * delta
 		b.life -= delta
+
+
+# Runs after _check_bullet_hits, so a bullet that crossed a dart on its last frame still hits.
+func _remove_spent_bullets() -> void:
+	var bounds := get_viewport_rect().grow(BULLET_BOUNDS_MARGIN)
+	for i in range(_bullets.size() - 1, -1, -1):
+		var b := _bullets[i]
 		if b.life <= 0.0 or not bounds.has_point(b.pos):
 			_bullets.remove_at(i)
 
@@ -376,20 +359,15 @@ func _update_bullets(delta: float) -> void:
 func _check_bullet_hits() -> void:
 	for i in range(_bullets.size() - 1, -1, -1):
 		var b := _bullets[i]
-		var hit := false
-		for s in _snakes:
-			if s.dead:
+		for d in _darts:
+			if d.dead or not d.hits_segment(b.prev_pos, b.pos, BULLET_RADIUS):
 				continue
-			for j in s.segments.size():
-				var r := s.radius_at(j) + 3.0
-				if b.pos.distance_squared_to(s.segments[j]) < r * r:
-					hit = true
-					break
-			if hit:
-				_damage_snake(s, b.pos)
-				break
-		if hit:
+			var killed := d.take_hit()
+			_on_dart_hit(d, b.pos)
+			if killed:
+				_on_dart_killed(d, true)
 			_bullets.remove_at(i)
+			break
 
 
 func _burst(pos: Vector2, color: Color, count: int, speed: float, size: float) -> void:
@@ -448,18 +426,10 @@ func _player_visible() -> bool:
 	return _alive and (_invuln <= 0.0 or int(_time * 16.0) % 2 == 0)
 
 
-func _snake_color(s: Snake) -> Color:
-	return ENEMY_COLOR.lerp(Color.WHITE, s.flash * 0.7)
-
-
 func _draw_glow() -> void:
 	var g := _glow
-	for s in _snakes:
-		var col := _snake_color(s)
-		for i in s.segments.size():
-			var r := s.radius_at(i)
-			g.draw_circle(s.segments[i], r * 3.6, Color(col, 0.06))
-			g.draw_circle(s.segments[i], r * 2.1, Color(col, 0.14))
+	for d in _darts:
+		d.draw_glow(g)
 
 	for b in _bullets:
 		var tail := b.pos - b.vel.normalized() * 16.0
@@ -483,21 +453,8 @@ func _draw_glow() -> void:
 
 
 func _draw() -> void:
-	# Snakes: tail first so the head ends up on top; overlapping rings read as scales.
-	for s in _snakes:
-		var col := _snake_color(s)
-		for i in range(s.segments.size() - 1, -1, -1):
-			var p := s.segments[i]
-			var r := s.radius_at(i)
-			draw_circle(p, r, ENEMY_FILL, true, -1.0, true)
-			draw_arc(p, r, 0.0, TAU, 20, col, 1.6 if i > 0 else 2.4, true)
-			if i > 0:
-				draw_circle(p, r * 0.3, ENEMY_CORE.lerp(Color.WHITE, s.flash), true, -1.0, true)
-		var head := s.segments[0]
-		var fwd := s.move_dir()
-		var side := fwd.orthogonal()
-		for e in [-1.0, 1.0]:
-			draw_circle(head + fwd * 3.5 + side * 3.8 * e, 1.9, Color.WHITE, true, -1.0, true)
+	for d in _darts:
+		d.draw(self)
 
 	for b in _bullets:
 		var tail := b.pos - b.vel.normalized() * 14.0

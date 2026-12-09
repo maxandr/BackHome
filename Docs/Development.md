@@ -27,10 +27,10 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
 
 - After every code change run the headless load check above; it must print no `SCRIPT ERROR` / parse errors.
 - Gameplay check (F5): the orb moves with WASD / arrows (and a gamepad, if connected) and stays on screen; it
-  auto-fires at the nearest snake; hit snakes flash and lose tail segments, short ones die with a ring and shake;
-  touching a snake costs a life and the orb blinks; at zero lives GAME OVER shows the score and R / Enter / Space /
+  auto-fires at the nearest dart; a hit dart flashes, three hits kill it with a burst, ring and shake;
+  touching a dart costs a life and the orb blinks; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
-  Snakes get more numerous, faster and longer over about a minute.
+  Darts get more numerous and faster over about a minute.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
 
 ## Documentation check
