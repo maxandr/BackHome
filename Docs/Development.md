@@ -13,6 +13,7 @@
 $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console.exe"
 & $godot --path .                     # run the game
 & $godot --path . res://emotion_lab.tscn   # run the emotion lab
+& $godot --path . res://family_walk.tscn   # run the family walk cartoon
 & $godot --path . --headless --quit   # check that scripts load
 ```
 
@@ -32,9 +33,14 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
   touching a dart costs a life and the ring blinks; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
   Darts get more numerous and faster over about a minute.
-- Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, from either map.
+- Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, numpad 3 the family walk, from any map.
 - Emotion lab check (`emotion_lab.tscn`, F6): only the ring is on screen, zoomed in; it starts as the plain ring (1);
   2 / 3 / 4 switch fear / joy / anger with a short cross-fade; the ring moves with WASD.
+- Family walk check (`family_walk.tscn`, numpad 3): fades in, the family walks (no arms), the child stops at
+  about 7 s and sees the ball game, begs its mother with hops, both parents nod (bases stay, tops bend three times), the child turns yellow
+  and joins the game; no faces, bubbles or hearts anywhere; at 28 s it fades out and replays; R / Enter / Space replays at once. Frames can
+  be rendered without a window watching: `& $godot --path . res://family_walk.tscn --write-movie <dir>/f.png
+  --fixed-fps 10 --quit-after 290`.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
 
 ## Documentation check

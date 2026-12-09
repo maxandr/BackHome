@@ -25,7 +25,7 @@ Accepted and implemented. Actions: `move_left` / `move_right` / `move_up` / `mov
 D-pad and left stick), `restart` (R, Enter, keypad Enter, Space, left click, gamepad A and Start) and, for the
 emotion lab, `emotion_neutral` / `emotion_fear` / `emotion_joy` / `emotion_anger` (1 / 2 / 3 / 4, gamepad
 A / X / Y / B), and the map switch
-actions `map_1` / `map_2` (numpad 1 / 2; [ADR 0004](0004-map-switcher-autoload.md)).
+actions `map_1` / `map_2` / `map_3` (numpad 1 / 2 / 3; [ADR 0004](0004-map-switcher-autoload.md)).
 [input_actions.gd](../../scripts/input_actions.gd) (`InputActions`) names them in constants shared by all scenes
 and reads the movement vector (`InputActions.move_vector()`).
 

@@ -16,10 +16,11 @@ Dependencies point one way: systems never call back into the root script's drawi
 
 ## Maps
 
-- Maps: the arena ([2dScene.tscn](../2dScene.tscn), main scene) and the [emotion lab](#emotion-lab)
-  ([emotion_lab.tscn](../emotion_lab.tscn)). Each is a scene with one root script that builds everything itself.
+- Maps: the arena ([2dScene.tscn](../2dScene.tscn), main scene), the [emotion lab](#emotion-lab)
+  ([emotion_lab.tscn](../emotion_lab.tscn)) and the [family walk](#family-walk) cartoon
+  ([family_walk.tscn](../family_walk.tscn)). Each is a scene with one root script that builds everything itself.
 - The `MapSwitcher` autoload ([map_switcher.gd](../scripts/map_switcher.gd)) switches maps on the `map_*` actions
-  (numpad 1 — arena, numpad 2 — emotion lab) with `change_scene_to_file`; a switch reloads the map from scratch
+  (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk) with `change_scene_to_file`; a switch reloads the map from scratch
   ([ADR 0004](Decisions/0004-map-switcher-autoload.md)). A new map is an entry in `MAPS` plus an Input Map action.
 
 ## Frame flow
@@ -75,9 +76,45 @@ main scene: only the player ring on a plain background, no enemies, HUD or decor
   `center_offset(t)` the hop and shake.
   A new emotion is a new preset dictionary, not new code.
 - `_unhandled_input` switches mood on `emotion_neutral` / `emotion_fear` / `emotion_joy` / `emotion_anger`
-  (1 / 2 / 3 / 4); the old and new moods are cross-faded over `MOOD_BLEND_TIME`. Starts neutral.
+  (1 / 2 / 3 / 4); the old and new moods are cross-faded over `MOOD_BLEND_TIME` by a `MoodBlend`
+  ([mood_blend.gd](../scripts/mood_blend.gd): blended `radius_offset`, `center_offset` and `color()`, shared with the
+  [family walk](#family-walk)). Starts neutral.
 - `_update_ring` samples `RING_POINTS` radii each frame; `_draw` draws the ring as a band of quads along the radius
   (`draw_colored_polygon`), because `draw_polyline` leaves joint artifacts on sharp waves.
+
+## Family walk
+
+A wordless neon cartoon, [family_walk.tscn](../family_walk.tscn) with [family_walk.gd](../scripts/family_walk.gd):
+no player control, no text, no faces and no pop-up symbols; the story is told only by how the figures move. It
+plays for `END_TIME` seconds with a fade in and out, then reloads the scene and plays again; the `restart` action
+replays it at once.
+
+- Story: a pink triangle mother and a violet rectangle father walk through a night forest with their child, a
+  small cyan circle (the player ring's color) walking between them. The child hears a ball game, stops with a jump
+  and a surprise spark and sees three children (square, triangle, circle) passing a ball. It runs up to its mother
+  and begs with eager bouncing and hops, glancing at the game; the parents lean toward each other, the father nods,
+  then the mother nods to the child. The child turns yellow with joy, jumps in confetti and runs over, the children
+  welcome it with a jump and confetti, and they all play while the parents watch, gently bouncing.
+- Timeline: `_build_cues` is the whole story as data, a list of `[time, Callable]` sorted by time; `_process` fires
+  each cue once when `_time` passes it. A new beat is a new cue. Positions are on the ground line `y = 0`.
+- Characters are `ToonActor` data classes ([toon_actor.gd](../scripts/toon_actor.gd)): a faceless outline of any
+  shape (`circle`, `triangle`, `rect`, resampled so moods bend straight edges smoothly) that walks toward
+  `target_x` with a step bob and sway and `jump()`s. Leaning and nodding are a bend, not a rotation: the base stays
+  on the ground and higher points shift toward the facing side (quadratically with height) and drop a little
+  (`_bend`). It leans by `LOOK_LEAN` toward what it looks at (gaze `Callable`: `look_at`, `look_at_actor`,
+  `look_ahead`); `nod()` bends the top by `NOD_BEND` `NOD_COUNT` times over `NOD_TIME`. The outline moves with a
+  `RingMood` through a `MoodBlend` scaled by `mood_scale`, so the ring emotions (joy hops, squash) work on every
+  shape; the line color is the mood's color. Body settings (`mood_scale`) come in a dictionary, like `RingMood`
+  presets.
+- The ball game: the holder throws after `HOLD_TIME` along an arc to another player (`_next_catcher` forces the
+  first pass to the child after it joins); throwing and catching make a small jump; the ball rests on the holder's
+  head. The children lean toward the ball.
+- Camera: a `Camera2D` eases its x toward a focus `Callable` (`_family_x`, `_reveal_x`, `_play_x`) and its zoom
+  toward `_cam_zoom`; cues switch them.
+- Rendering: two layers of neon pines (back layer with `BACK_PARALLAX`, mid layer with a gap at `CLEARING`), a
+  ground line with grass, stars and a moon that nearly follow the camera, fireflies. Halos go to an additive glow
+  layer behind the root, as in the arena. Bodies are filled with the background color so trees do not show through.
+  Effects are inner classes of the root: confetti `Particle` and the surprise `Spark`.
 
 ## Enemies
 

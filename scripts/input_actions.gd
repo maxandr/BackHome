@@ -14,6 +14,7 @@ const EMOTION_JOY := &"emotion_joy"
 const EMOTION_ANGER := &"emotion_anger"
 const MAP_1 := &"map_1"
 const MAP_2 := &"map_2"
+const MAP_3 := &"map_3"
 
 
 ## Length is capped at 1, so diagonals are not faster; analog sticks give partial speed.

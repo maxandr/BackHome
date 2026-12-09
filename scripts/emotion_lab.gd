@@ -15,9 +15,7 @@ const MOOD_BLEND_TIME := 0.35
 var _camera: Camera2D
 var _player: Player
 var _moods: Dictionary[StringName, RingMood] = {}
-var _mood: RingMood
-var _prev_mood: RingMood
-var _blend := 1.0
+var _mood: MoodBlend
 var _time := 0.0
 
 # Ring shape for this frame: computed in _process, read by _draw.
@@ -36,8 +34,7 @@ func _ready() -> void:
 		InputActions.EMOTION_JOY: RingMood.new(RingMood.JOY),
 		InputActions.EMOTION_ANGER: RingMood.new(RingMood.ANGER),
 	}
-	_mood = _moods[InputActions.EMOTION_NEUTRAL]
-	_prev_mood = _mood
+	_mood = MoodBlend.new(_moods[InputActions.EMOTION_NEUTRAL], MOOD_BLEND_TIME)
 
 	_ring_dirs.resize(RING_POINTS + 1)
 	_ring_radii.resize(RING_POINTS + 1)
@@ -63,36 +60,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	for action: StringName in _moods:
 		if event.is_action_pressed(action):
 			get_viewport().set_input_as_handled()
-			_set_mood(_moods[action])
+			_mood.set_mood(_moods[action])
 			return
-
-
-func _set_mood(mood: RingMood) -> void:
-	if mood == _mood:
-		return
-	_prev_mood = _mood
-	_mood = mood
-	_blend = 0.0
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_player.update(delta, InputActions.move_vector(), Rect2(Vector2.ZERO, MAP_SIZE))
 	_camera.position = _player.pos
-	_blend = minf(1.0, _blend + delta / MOOD_BLEND_TIME)
+	_mood.advance(delta)
 	_update_ring()
 	queue_redraw()
 
 
-## Samples the outline of both moods and cross-fades them while a mood change is blending in.
+## Samples the outline of the (cross-fading) mood.
 func _update_ring() -> void:
-	var w := smoothstep(0.0, 1.0, _blend)
-	_ring_center = _player.pos + _prev_mood.center_offset(_time).lerp(_mood.center_offset(_time), w)
+	_ring_center = _player.pos + _mood.center_offset(_time)
 	for i in RING_POINTS + 1:
-		var angle := TAU * i / RING_POINTS
-		var offset := lerpf(_prev_mood.radius_offset(angle, _time), _mood.radius_offset(angle, _time), w)
-		_ring_radii[i] = Player.RADIUS + offset
-	_ring_color = _prev_mood.color.lerp(_mood.color, w)
+		_ring_radii[i] = Player.RADIUS + _mood.radius_offset(TAU * i / RING_POINTS, _time)
+	_ring_color = _mood.color()
 
 
 ## The ring is a band of quads laid along the radius, so sharp waves have no polyline joint artifacts.
