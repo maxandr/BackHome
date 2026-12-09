@@ -10,9 +10,11 @@ Details: [Architecture](../Architecture.md#frame-flow), [ADR 0001](../Decisions/
 | File | Kind | Role |
 |---|---|---|
 | [neon_arena.gd](../../scripts/neon_arena.gd) | node script (`Node2D`) | Root of the main scene: all game state and the frame flow; inner data classes `Bullet`, `Particle`, `Ring`; player input, auto-aim and bullet firing, enemy spawning and event reactions (score, effects, shake), bullets, effects, drawing and HUD |
-| [player.gd](../../scripts/player.gd) | data class (`Player`, `RefCounted`) | Player ring: movement clamped to passed bounds, fire timer, lives, invulnerability and blink; draws itself through a passed `CanvasItem` |
-| [dart.gd](../../scripts/dart.gd) | data class (`Dart`, `RefCounted`) | Dart enemy: orbit-and-dive steering, HP, swept hit test, draws itself and its glow through a passed `CanvasItem` ([ADR 0003](../Decisions/0003-enemies-in-own-scripts.md)) |
+| [player.gd](../../scripts/player.gd) | data class (`Player`, `RefCounted`) | Player ring: movement clamped to passed bounds, fire timer, lives, invulnerability and blink; draws its neon glow through a passed `CanvasItem` |
+| [dart.gd](../../scripts/dart.gd) | data class (`Dart`, `RefCounted`) | Dart enemy: orbit-and-dive steering, HP, swept hit test, draws itself as neon glow through a passed `CanvasItem` ([ADR 0003](../Decisions/0003-enemies-in-own-scripts.md)) |
 | [map_switcher.gd](../../scripts/map_switcher.gd) | autoload (`MapSwitcher`, `Node`) | Switches maps on the `map_*` actions (numpad 1, 2, 3); `MAPS` lists action → scene ([ADR 0004](../Decisions/0004-map-switcher-autoload.md)) |
+| [glow_tuner.gd](../../scripts/glow_tuner.gd) | autoload (`GlowTuner`, `CanvasLayer`) | Drawer on the left (edge tab or F1): live sliders for every registered glow style and the exposure, Reset (undo since the last save) and Save buttons ([ADR 0006](../Decisions/0006-in-game-glow-tuner.md)) |
+| [glow_styles.gd](../../scripts/glow_styles.gd) | static helper (`GlowStyles`) | Registry of named `NeonLine.Style`s: `style(name, preset)`, `registered()`, `reset()` (back to the last save), `save()` to `data/glow_styles.cfg`, whose saved values override the const presets |
 | [input_actions.gd](../../scripts/input_actions.gd) | static helper (`InputActions`) | Input Map action names shared by all scenes and `move_vector()` ([ADR 0002](../Decisions/0002-input-map-actions.md)) |
 
 ## Emotion lab
@@ -30,5 +32,5 @@ Details: [Architecture](../Architecture.md#family-walk).
 | File | Kind | Role |
 |---|---|---|
 | [family_walk.gd](../../scripts/family_walk.gd) | node script (`Node2D`) | Root of the family walk cartoon: story timeline of cues, actors, ball game, camera, forest, effects (confetti, surprise spark), drawing and glow layer |
-| [toon_actor.gd](../../scripts/toon_actor.gd) | data class (`ToonActor`, `RefCounted`) | Faceless cartoon character: outline of any shape bent by a mood, walking, jump, leaning toward its gaze and nodding as a bend with a fixed base; draws itself and its glow through a passed `CanvasItem` |
-| [neon_line.gd](../../scripts/neon_line.gd) | static helpers (`NeonLine`, `RefCounted`) | Neon tube look for a polyline: `halo` (stacked strokes on an additive layer, corners rounded so wide joints do not spike) and `tube` (line with a near-white core); used by the family walk and `ToonActor` |
+| [toon_actor.gd](../../scripts/toon_actor.gd) | data class (`ToonActor`, `RefCounted`) | Faceless cartoon character: outline of any shape bent by a mood, walking, jump, leaning toward its gaze and nodding as a bend with a fixed base; drawn only as its neon glow through a passed `CanvasItem` |
+| [neon_line.gd](../../scripts/neon_line.gd) | static helpers (`NeonLine`, `RefCounted`) | Neon look for a polyline, drawn only as light (no solid line): `add_glow` (HDR 2D, the glow layer and the tone mapping pass for a map), `Style` (per-element glow from a preset: brightness, core, reach, fade, width), `halo` / `halo_shape` / `draw_halo` (one quad per segment lit analytically by [neon_glow.gdshader](../../shaders/neon_glow.gdshader); the `HaloShape` can be cached), `arc_points` / `circle_points`; used by both maps, `ToonActor`, `Dart` and `Player` |

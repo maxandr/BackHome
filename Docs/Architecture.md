@@ -22,10 +22,11 @@ Dependencies point one way: systems never call back into the root script's drawi
 - The `MapSwitcher` autoload ([map_switcher.gd](../scripts/map_switcher.gd)) switches maps on the `map_*` actions
   (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk) with `change_scene_to_file`; a switch reloads the map from scratch
   ([ADR 0004](Decisions/0004-map-switcher-autoload.md)). A new map is an entry in `MAPS` plus an Input Map action.
+- The `GlowTuner` autoload is on every map: a drawer for the neon glow values ([Rendering](#rendering)).
 
 ## Frame flow
 
-- `_ready()` sets the clear color, creates the helper nodes (background, glow layer, HUD) and calls `_reset()`.
+- `_ready()` sets the clear color, creates the helper nodes (glow layer with tone mapping, HUD) and calls `_reset()`.
 - `_process(delta)` each frame:
   1. advances `_time`;
   2. `_update_player` (`Player.update` always runs so the invulnerability timer decays; aiming and firing only
@@ -34,7 +35,7 @@ Dependencies point one way: systems never call back into the root script's drawi
   4. `_check_bullet_hits`, `_remove_spent_bullets`, then `_check_player_hits` (skipped unless `can_be_hit()`);
   5. `_update_effects`, `_remove_dead_darts` (darts are only marked `dead` during the frame and removed here);
   6. decays screen shake and offsets the root `position` by it, updates the score label;
-  7. queues a redraw of the root, `_glow` and `_bg`.
+  7. queues a redraw of `_glow`.
 - Game state is held in `_`-prefixed members of the root script. `_reset()` re-initialises all of it; a restart
   is `_reset()` and nothing else, so every new piece of state must be reset there.
 - After game over (`not _player.is_alive()`, i.e. zero lives) the world keeps simulating (darts, effects) but the player does not move,
@@ -49,7 +50,7 @@ Dependencies point one way: systems never call back into the root script's drawi
   enemies: the root passes in the move direction, the bounds and whether there is a target.
 - Contract: `_init(start)`, `update(delta, move_dir, bounds)`, `tick_fire(delta, has_target) -> bool` (true when a
   shot is due), `muzzle_pos(aim_dir)`, `take_hit() -> bool` (true if it took the last life), `is_alive()`,
-  `can_be_hit()`, `draw(ci)`.
+  `can_be_hit()`, `draw_glow(ci)`.
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
   and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds
@@ -59,7 +60,8 @@ Dependencies point one way: systems never call back into the root script's drawi
   does not depend on the frame rate) and `_fire_bullet` spawns the bullet at `muzzle_pos`.
 - Lives: `MAX_LIVES`. Touching a dart (`Dart.overlaps_circle`) costs a life, kills that dart (no score) and gives
   `INVULN_TIME` of invulnerability (the ring blinks at `BLINK_RATE`). At zero lives `_game_over()` shows the score.
-- Look: a plain ring (`draw_arc`, `RADIUS`, `RING_WIDTH`) with no glow halo.
+- Look: in the arena a ring of neon light only (`draw_glow`, a `NeonLine` halo of a circle of `RADIUS`, style
+  `GLOW`). The emotion lab draws its own solid ring of `RING_WIDTH`.
 
 ## Emotion lab
 
@@ -114,10 +116,14 @@ replays it at once.
   toward `_cam_zoom`; cues switch them.
 - Rendering: two layers of neon pines (back layer with `BACK_PARALLAX`, mid layer with a gap at `CLEARING`), a
   ground line with grass, stars and a moon that nearly follow the camera, fireflies. Halos go to an additive glow
-  layer behind the root, as in the arena. The forest is deliberately dim and thin (low-alpha colors, a weak halo by
-  `TREE_GLOW_STRENGTH`) so the characters are the brightest thing on screen. Characters, the ground and the moon are
-  drawn as neon tubes with `NeonLine` ([neon_line.gd](../scripts/neon_line.gd)): `tube` draws the line with a
-  near-white core, `halo` draws stacked strokes of growing width on the glow layer. Bodies are filled with the background color so trees do not show through.
+  layer behind the root, as in the arena. The forest is deliberately dim and thin (low-alpha colors scale the
+  halo, a weak `TREE_GLOW`) so the characters are the brightest thing on screen. Trees, characters, the ground and
+  the moon (rim and a dimmer crescent) are only their light: there is no solid line, `NeonLine.halo`
+  ([neon_line.gd](../scripts/neon_line.gd)) draws one quad per segment that the glow shader lights analytically,
+  and the tone mapping turns the core white ([ADR 0005](Decisions/0005-analytic-neon-glow-shader.md)). Each element
+  has its own `NeonLine.Style` preset: `TREE_GLOW`, `GROUND_GLOW`, `MOON_GLOW` in the root, `ToonActor.GLOW`. The
+  trees' halo shapes (`NeonLine.HaloShape`) are built once and cached. Characters are hollow, so the forest and
+  their own glow show through.
   Effects are inner classes of the root: confetti `Particle` and the surprise `Spark`.
 
 ## Enemies
@@ -126,9 +132,13 @@ replays it at once.
   updates, collides and draws itself. It knows nothing about the root script, nodes or the viewport.
 - Contract (the names a future enemy type should share): `_init(start, start_heading, speed_bonus)`,
   `update(delta, player_pos)`, `velocity()`, `overlaps_circle(center, radius)`, `hits_segment(from, to, radius)`,
-  `take_hit() -> bool` (true if it killed), `kill()`, `outline_points()`, `draw(ci)`, `draw_glow(ci)`, plus the
+  `take_hit() -> bool` (true if it killed), `kill()`, `outline_points()`, `draw_glow(ci)`, plus the
   state `pos` and `dead` and `Dart.COLOR`. Tuning (size, hit radius, HP, speed ranges, colors) is `const`s in
   dart.gd.
+- Look: the same neon style as the family walk, through `NeonLine` ([neon_line.gd](../scripts/neon_line.gd)): hollow,
+  only light. The outline (`OUTLINE_GLOW`) is a halo built once in local space (static `_local_halo`, every dart
+  has the same rigid shape) and drawn with `draw_set_transform(pos, heading)`; the spine (`SPINE_GLOW`) whitens
+  with the hit flash.
 - Spawning (`_update_spawning`, `_spawn_dart`; `SPAWN_*` consts): the cap grows from 3 by one every 15 s up to 10;
   the interval shrinks from 2.4 s to 0.7 s. Darts enter from a random screen edge heading to the centre; the speed
   bonus grows with `_time`.
@@ -152,16 +162,27 @@ replays it at once.
 
 ## Rendering
 
-Everything is drawn with `CanvasItem` draw calls; there are no sprites or textures.
+Everything is drawn with `CanvasItem` draw calls; there are no sprites (the only textures are the 1x1 style data of
+`NeonLine.Style`).
 
-- `_bg` (`z_index = -1`) draws the scrolling grid through `_draw_background`.
-- `_glow` (`show_behind_parent`, `CanvasItemMaterial` with additive blend) draws soft halos through `_draw_glow`.
-- The root draws the solid shapes in `_draw`: darts, then bullets, particles, rings and the player.
-- Entities draw themselves through a passed `CanvasItem`: the root calls `d.draw(self)` in `_draw` and
-  `d.draw_glow(_glow)` in `_draw_glow`, so a dart's glow lands on the additive layer; `_player.draw(self)` draws
-  the player last.
-- The helper nodes' `draw` signals are connected to the root script's functions, so those functions must draw
-  through the helper node (`_bg.draw_line`, `g.draw_circle`), not through the root's own `draw_*`.
+- The whole arena is neon light: there are no solid shapes, the root has no `_draw`. `_glow`, created by
+  `NeonLine.add_glow` (`show_behind_parent`, additive blend, `NeonLine` halos lit by the neon-integral shader in
+  HDR, then a full-screen tone mapping layer; [ADR 0005](Decisions/0005-analytic-neon-glow-shader.md)), draws
+  everything through `_draw_glow`: the scrolling grid (`_draw_grid`), darts, bullets (a short segment), particles
+  (a streak along their velocity, dimmed by remaining life), rings (a circle, dimmed by remaining life) and the
+  player last. The HUD CanvasLayer sits above the tone mapping layer.
+- Each element glows with its own `NeonLine.Style` preset (`brightness`, `core`, `reach`, optional `fade` and `width`), a
+  `const` next to its other tuning: `GRID_GLOW`, `BULLET_GLOW`, `PARTICLE_GLOW`, `RING_GLOW` in the root,
+  `Player.GLOW`, `Dart.OUTLINE_GLOW` / `SPINE_GLOW`.
+- Styles come by name from `GlowStyles.style(name, PRESET)` ([glow_styles.gd](../scripts/glow_styles.gd)); values
+  saved in `data/glow_styles.cfg` override the const presets. The `GlowTuner` autoload
+  ([glow_tuner.gd](../scripts/glow_tuner.gd)) is a drawer on the left (edge tab or F1, action
+  `toggle_glow_tuner`, CanvasLayer 100) with live sliders for every registered style and the exposure, and a Save
+  button ([ADR 0006](Decisions/0006-in-game-glow-tuner.md)).
+- Entities draw themselves through a passed `CanvasItem`: the root calls `d.draw_glow(_glow)` and
+  `_player.draw_glow(_glow)`.
+- The helper node's `draw` signal is connected to the root script's function, so it must draw through the helper
+  node (`g`), not through the root's own `draw_*`.
 
 ## HUD
 

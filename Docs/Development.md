@@ -41,6 +41,8 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
   and joins the game; no faces, bubbles or hearts anywhere; at 28 s it fades out and replays; R / Enter / Space replays at once. Frames can
   be rendered without a window watching: `& $godot --path . res://family_walk.tscn --write-movie <dir>/f.png
   --fixed-fps 10 --quit-after 290`.
+- Glow tuner check: F1 or the tab at the left edge slides the panel in and out on any map; sliders change the glow
+  at once (including `width`); Reset brings back the values of the last save; Save writes `data/glow_styles.cfg`, and the values are back after restarting the game.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
 
 ## Documentation check

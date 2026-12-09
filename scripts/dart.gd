@@ -5,8 +5,7 @@ extends RefCounted
 ## and knows nothing about the root script, the scene tree or the viewport.
 
 const COLOR := Color(1.0, 0.1, 0.28)
-const FILL := Color(0.22, 0.01, 0.06)
-const CORE := Color(1.0, 0.6, 0.7)
+const SPINE_COLOR := Color(1.0, 0.6, 0.7)
 
 const DART_SIZE := 13.0
 const HIT_RADIUS := 10.0
@@ -40,12 +39,15 @@ const DIVE_FREQ := 0.35
 const FLASH_DECAY := 5.0
 const FLASH_WHITEN := 0.7
 
-const OUTLINE_WIDTH := 2.0
-const SPINE_WIDTH := 1.5
-const GLOW_LINE_WIDTH := 7.0
-const GLOW_LINE_ALPHA := 0.16
-const GLOW_HALO_RADIUS := DART_SIZE * 2.4
-const GLOW_HALO_ALPHA := 0.12
+# Neon glow (NeonLine.Style presets: brightness, core px, reach px, optional fade). The dart is hollow: only light.
+const OUTLINE_GLOW := {"brightness": 4.0, "core": 1.5, "reach": 60.0}
+const SPINE_GLOW := {"brightness": 3.0, "core": 1.0, "reach": 30.0}
+
+static var _outline_glow := GlowStyles.style("dart_outline", OUTLINE_GLOW)
+static var _spine_glow := GlowStyles.style("dart_spine", SPINE_GLOW)
+## NeonLine halo of the outline in local space (nose along +X). Every dart has the same rigid shape, so it is
+## built once and drawn moved and turned to the dart.
+static var _local_halo: NeonLine.HaloShape
 
 var pos: Vector2
 var heading: float
@@ -122,17 +124,18 @@ func outline_points() -> PackedVector2Array:
 	return points
 
 
-func draw(ci: CanvasItem) -> void:
-	var points := outline_points()
-	ci.draw_colored_polygon(points, FILL)
-	ci.draw_polyline(_closed(points), _outline_color(), OUTLINE_WIDTH, true)
-	ci.draw_line(_to_world(SHAPE[NOTCH_INDEX]), _to_world(SPINE_TIP), CORE.lerp(Color.WHITE, flash), SPINE_WIDTH, true)
-
-
+## The dart is only light: its outline and spine glow on the glow layer.
 func draw_glow(ci: CanvasItem) -> void:
-	var col := _outline_color()
-	ci.draw_polyline(_closed(outline_points()), Color(col, GLOW_LINE_ALPHA), GLOW_LINE_WIDTH, true)
-	ci.draw_circle(pos, GLOW_HALO_RADIUS, Color(col, GLOW_HALO_ALPHA))
+	if _local_halo == null:
+		var local := PackedVector2Array()
+		for p in SHAPE:
+			local.append(p * DART_SIZE)
+		_local_halo = NeonLine.halo_shape(_closed(local), _outline_glow)
+	ci.draw_set_transform(pos, heading)
+	NeonLine.draw_halo(ci, _local_halo, _outline_color(), _outline_glow)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+	var spine := PackedVector2Array([_to_world(SHAPE[NOTCH_INDEX]), _to_world(SPINE_TIP)])
+	NeonLine.halo(ci, spine, SPINE_COLOR.lerp(Color.WHITE, flash), _spine_glow)
 
 
 func _outline_color() -> Color:

@@ -15,6 +15,7 @@ const EMOTION_ANGER := &"emotion_anger"
 const MAP_1 := &"map_1"
 const MAP_2 := &"map_2"
 const MAP_3 := &"map_3"
+const TOGGLE_GLOW_TUNER := &"toggle_glow_tuner"
 
 
 ## Length is capped at 1, so diagonals are not faster; analog sticks give partial speed.

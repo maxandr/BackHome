@@ -9,8 +9,7 @@ const OUTLINE_STEP := 3.0           # Outline resample step, so moods deform str
 const CIRCLE_POINTS := 48
 const MOOD_BLEND_TIME := 0.4
 
-const LINE_WIDTH := 3.0
-const FILL_TINT := 0.08             # How much of the line color tints the body fill.
+const GLOW := {"brightness": 4.0, "core": 2.25, "reach": 90.0}   # NeonLine.Style preset.
 
 const LOOK_LEAN := 0.08             # Bend toward what the actor looks at (top shift, relative to height).
 const LEAN_EASE := 5.0              # How fast the lean follows, 1/s.
@@ -19,6 +18,8 @@ const NOD_COUNT := 3
 const NOD_BEND := 0.2               # Top shift toward the facing side at the bottom of a nod, relative to height.
 const BEND_DROP := 0.4              # How much the bent top drops, relative to its sideways shift.
 const GRAVITY := 1400.0
+
+static var _glow := GlowStyles.style("toon_actor", GLOW)
 
 var pos: Vector2                    ## Feet on the ground.
 var facing := 1.0                   ## 1 right, -1 left.
@@ -197,17 +198,6 @@ func _world_outline() -> PackedVector2Array:
 
 # --- Drawing ---
 
+## The figure is only its neon glow: hollow, with no solid line.
 func draw_glow(ci: CanvasItem) -> void:
-	NeonLine.halo(ci, _world_outline(), color(), LINE_WIDTH)
-
-
-## `backdrop` is the scene's background color: the body is filled with it, lightly tinted, so what is behind
-## the figure does not show through.
-func draw(ci: CanvasItem, backdrop: Color) -> void:
-	var col := color()
-	var points := _world_outline()
-	ci.draw_colored_polygon(points.slice(0, points.size() - 1), backdrop.lerp(col, FILL_TINT))
-	# Round joints under the tube: thick polylines leave notches at sharp corners.
-	for p in points:
-		ci.draw_circle(p, LINE_WIDTH * 0.5, col, true, -1.0, true)
-	NeonLine.tube(ci, points, col, LINE_WIDTH)
+	NeonLine.halo(ci, _world_outline(), color(), _glow)

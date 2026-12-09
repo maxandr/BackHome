@@ -14,7 +14,8 @@ and source files. Verify details against the code before editing.
 | Family walk: wordless neon cartoon map (numpad 3), timeline of cues, cartoon characters | [Family walk](Architecture.md#family-walk) | [family_walk.gd](../scripts/family_walk.gd) `_build_cues` · [toon_actor.gd](../scripts/toon_actor.gd) · [mood_blend.gd](../scripts/mood_blend.gd) |
 | Switching maps (numpad 1, 2, 3) | [ADR 0004](Decisions/0004-map-switcher-autoload.md) · [Maps](Architecture.md#maps) | [map_switcher.gd](../scripts/map_switcher.gd) `MAPS` |
 | Bullets, particles, rings, screen shake | [Effects](Architecture.md#bullets-and-effects) | [neon_arena.gd](../scripts/neon_arena.gd) `_update_bullets`, `_burst`, `_add_ring` |
-| Rendering: background grid, additive glow, HUD | [Rendering](Architecture.md#rendering) · [HUD](Architecture.md#hud) | [neon_arena.gd](../scripts/neon_arena.gd) `_draw`, `_draw_glow`, `_draw_background`, `_build_hud` |
+| Rendering: background grid, additive glow, HUD | [Rendering](Architecture.md#rendering) · [HUD](Architecture.md#hud) | [neon_arena.gd](../scripts/neon_arena.gd) `_draw_glow`, `_draw_grid`, `_build_hud`; glow presets `*_GLOW` |
+| In-game glow tuner (F1): live glow sliders, Save | [ADR 0006](Decisions/0006-in-game-glow-tuner.md) · [Rendering](Architecture.md#rendering) | [glow_tuner.gd](../scripts/glow_tuner.gd) · [glow_styles.gd](../scripts/glow_styles.gd) |
 | Input bindings | [ADR 0002](Decisions/0002-input-map-actions.md) | [project.godot](../project.godot) `[input]` · [input_actions.gd](../scripts/input_actions.gd) |
 | Running, verification, documentation check | [Development](Development.md) | [verify_project_docs.gd](../tools/verify_project_docs.gd) |
 
@@ -37,3 +38,5 @@ Run the [documentation check](Development.md#documentation-check) after changes:
 - [0002. Input through Input Map actions](Decisions/0002-input-map-actions.md)
 - [0003. Enemy types live in their own scripts](Decisions/0003-enemies-in-own-scripts.md)
 - [0004. Map switching through an autoload](Decisions/0004-map-switcher-autoload.md)
+- [0005. Analytic neon glow in a shader](Decisions/0005-analytic-neon-glow-shader.md)
+- [0006. In-game glow tuner with saved overrides](Decisions/0006-in-game-glow-tuner.md)

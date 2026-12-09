@@ -7,7 +7,7 @@ extends RefCounted
 const COLOR := Color(0.25, 1.0, 1.0)
 
 const RADIUS := 9.0
-const RING_WIDTH := 2.5
+const RING_WIDTH := 2.5            # Solid ring of the emotion lab.
 const RING_SEGMENTS := 32
 const SPEED := 330.0
 const MAX_LIVES := 5
@@ -15,6 +15,10 @@ const INVULN_TIME := 1.5
 const BLINK_RATE := 16.0
 const FIRE_INTERVAL := 0.22
 const MUZZLE_OFFSET := 4.0
+
+const GLOW := {"brightness": 4.0, "core": 1.5, "reach": 50.0}   # NeonLine.Style preset: the ring is only light.
+
+static var _glow := GlowStyles.style("player", GLOW)
 
 var pos: Vector2
 var lives := MAX_LIVES
@@ -67,9 +71,10 @@ func take_hit() -> bool:
 	return not is_alive()
 
 
-func draw(ci: CanvasItem) -> void:
+## Draws the ring's neon glow; draw it on the glow layer.
+func draw_glow(ci: CanvasItem) -> void:
 	if _visible():
-		ci.draw_arc(pos, RADIUS, 0.0, TAU, RING_SEGMENTS, COLOR, RING_WIDTH, true)
+		NeonLine.halo(ci, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), COLOR, _glow)
 
 
 func _visible() -> bool:

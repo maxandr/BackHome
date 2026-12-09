@@ -63,11 +63,13 @@ const BACK_TREE_HEIGHT := Vector2(200.0, 340.0)
 const BACK_PARALLAX := 0.5
 const SKY_PARALLAX := 0.95
 const TREE_TIERS := 3
-const TREE_LINE := 1.5
-const TREE_GLOW_STRENGTH := 0.35       # Halo strength of the trees relative to a full NeonLine halo.
-const GROUND_LINE := 2.0
-const MOON_LINE := 2.0
 const MOON_POINTS := 64
+
+# --- Neon glow of each element (NeonLine.Style presets: brightness, core px, reach px, optional fade) ---
+const TREE_GLOW := {"brightness": 1.4, "core": 1.1, "reach": 45.0}      # Times the tree color's alpha.
+const GROUND_GLOW := {"brightness": 4.0, "core": 1.5, "reach": 60.0}
+const MOON_GLOW := {"brightness": 4.0, "core": 1.5, "reach": 60.0}
+const CRESCENT_STRENGTH := 0.5                                           # The crescent glows with the moon, dimmer.
 const GROUND_RANGE := Vector2(-800.0, 2400.0)
 const GRASS_STEP := Vector2(6.0, 14.0)
 const GRASS_HEIGHT := Vector2(4.0, 10.0)
@@ -120,6 +122,7 @@ class TreeLayer:
 	var parallax: float
 	var lines: Array[PackedVector2Array] = []
 	var colors := PackedColorArray()
+	var halos: Array[NeonLine.HaloShape] = []    ## NeonLine.halo_shape of each line, built once: the lines never change.
 
 
 var _time := 0.0
@@ -130,6 +133,9 @@ var _camera: Camera2D
 var _cam_focus: Callable            # Returns the x the camera eases toward.
 var _cam_zoom := ZOOM_WALK
 var _glow: Node2D
+var _tree_glow := GlowStyles.style("walk_tree", TREE_GLOW)
+var _ground_glow := GlowStyles.style("walk_ground", GROUND_GLOW)
+var _moon_glow := GlowStyles.style("walk_moon", MOON_GLOW)
 
 var _father: ToonActor
 var _mother: ToonActor
@@ -198,14 +204,8 @@ func _tinted(preset: Dictionary, color: Color) -> RingMood:
 
 
 func _build_glow_layer() -> void:
-	# Additive layer for the halos, drawn behind the solid lines (as in the arena).
-	_glow = Node2D.new()
-	_glow.show_behind_parent = true
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_glow.material = mat
-	add_child(_glow)
-	_glow.draw.connect(_draw_glow)
+	# Additive HDR layer for the halos, drawn behind the solid lines (as in the arena).
+	_glow = NeonLine.add_glow(self, _draw_glow)
 
 
 func _build_camera() -> void:
@@ -259,6 +259,8 @@ func _tree_layer(rng: RandomNumberGenerator, parallax: float, range_x: Vector2, 
 					Vector2(x + half, base), Vector2(x - half, base)]))
 				layer.colors.append(col)
 		x += rng.randf_range(gap.x, gap.y)
+	for line in layer.lines:
+		layer.halos.append(NeonLine.halo_shape(line, _tree_glow))
 	return layer
 
 
@@ -506,15 +508,10 @@ func _update_effects(delta: float) -> void:
 # --- Drawing ---
 
 func _draw() -> void:
+	# Neon lines (trees, ground, moon, characters) are only their glow, drawn in _draw_glow.
 	_draw_sky()
-	for layer in _layers:
-		_draw_tree_layer(self, layer, TREE_LINE)
 	draw_rect(Rect2(GROUND_RANGE.x, 0.0, GROUND_RANGE.y - GROUND_RANGE.x, 1000.0), GROUND_FILL)
 	draw_multiline(_grass, GRASS_COLOR, 1.0, true)
-	NeonLine.tube(self, _ground_line(), GROUND_COLOR, GROUND_LINE)
-
-	for a in _actors:
-		a.draw(self, BG_COLOR)
 
 	draw_circle(_ball_pos, BALL_RADIUS, BALL_COLOR, true, -1.0, true)
 	draw_line(_ball_pos - Vector2.from_angle(_ball_spin) * BALL_RADIUS,
@@ -529,10 +526,10 @@ func _draw() -> void:
 
 func _draw_glow() -> void:
 	var g := _glow
-	NeonLine.halo(g, _moon_points(), MOON_COLOR, MOON_LINE)
+	_draw_moon(g)
 	for layer in _layers:
-		_draw_tree_layer(g, layer, TREE_LINE, true)
-	NeonLine.halo(g, _ground_line(), GROUND_COLOR, GROUND_LINE)
+		_draw_tree_layer(g, layer)
+	NeonLine.halo(g, _ground_line(), GROUND_COLOR, _ground_glow)
 	for i in _fireflies.size():
 		var p := _firefly_pos(i)
 		var a := 0.5 + 0.5 * sin(_time * 2.3 + _firefly_phase[i] * 3.0)
@@ -549,12 +546,13 @@ func _ground_line() -> PackedVector2Array:
 	return PackedVector2Array([Vector2(GROUND_RANGE.x, 0.0), Vector2(GROUND_RANGE.y, 0.0)])
 
 
-func _moon_points() -> PackedVector2Array:
+## The moon's rim and, dimmer, a crescent arc offset inward.
+func _draw_moon(ci: CanvasItem) -> void:
 	var moon := _sky_offset() + MOON_POS
-	var points := PackedVector2Array()
-	for i in MOON_POINTS + 1:
-		points.append(moon + Vector2.from_angle(TAU * i / MOON_POINTS) * MOON_RADIUS)
-	return points
+	NeonLine.halo(ci, NeonLine.circle_points(moon, MOON_RADIUS, MOON_POINTS), MOON_COLOR, _moon_glow)
+	var crescent := NeonLine.arc_points(moon + Vector2(10.0, -6.0), MOON_RADIUS * 0.85, PI * 0.55, PI * 1.45,
+		MOON_POINTS / 2)
+	NeonLine.halo(ci, crescent, MOON_COLOR, _moon_glow, CRESCENT_STRENGTH)
 
 
 ## Sky drawn almost fixed to the camera: it moves at (1 - SKY_PARALLAX) of the camera speed.
@@ -567,23 +565,15 @@ func _draw_sky() -> void:
 	for i in _stars.size():
 		var tw := 0.45 + 0.35 * sin(_time * (1.0 + i % 5) + i)
 		draw_circle(off + _stars[i], 0.9 + (i % 3) * 0.4, Color(STAR_COLOR, tw), true, -1.0, true)
-	var moon := off + MOON_POS
-	NeonLine.tube(self, _moon_points(), MOON_COLOR, MOON_LINE)
-	# Crescent: a second arc offset inward.
-	draw_arc(moon + Vector2(10.0, -6.0), MOON_RADIUS * 0.85, PI * 0.55, PI * 1.45, 32,
-		Color(MOON_COLOR, 0.5), 1.5, true)
 
 
-## Draws a tree layer's lines, or with `halo` their dimmed NeonLine halos.
-func _draw_tree_layer(ci: CanvasItem, layer: TreeLayer, width: float, halo := false) -> void:
+## Draws a tree layer's dimmed NeonLine halos.
+func _draw_tree_layer(ci: CanvasItem, layer: TreeLayer) -> void:
 	var cam_x := _camera.position.x if _camera != null else 0.0
 	ci.draw_set_transform(Vector2(cam_x * (1.0 - layer.parallax), 0.0))
-	for i in layer.lines.size():
+	for i in layer.halos.size():
 		var col := layer.colors[i]
-		if halo:
-			NeonLine.halo(ci, layer.lines[i], col, width, col.a * TREE_GLOW_STRENGTH)
-		else:
-			ci.draw_polyline(layer.lines[i], col, width, true)
+		NeonLine.draw_halo(ci, layer.halos[i], col, _tree_glow, col.a)
 	ci.draw_set_transform(Vector2.ZERO)
 
 

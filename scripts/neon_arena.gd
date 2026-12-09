@@ -4,10 +4,22 @@ extends Node2D
 ## Bindings are Input Map actions in project.godot (ADR 0002); their names are in InputActions.
 
 const BG_COLOR := Color(0.015, 0.01, 0.035)
-const GRID_COLOR := Color(0.45, 0.25, 1.0, 0.07)
+const GRID_COLOR := Color(0.45, 0.25, 1.0)
 const GRID_STEP := 48.0
+const GRID_SCROLL_SPEED := 12.0
 
 const BULLET_COLOR := Color(0.65, 1.0, 1.0)
+const BULLET_TAIL := 16.0
+const PARTICLE_STREAK_TIME := 0.03   # A particle glows as a streak of its last this many seconds of flight...
+const PARTICLE_STREAK_MIN := 1.0     # ...but at least its size times this long.
+const RING_SEGMENTS := 48
+
+# --- Neon glow of each element (NeonLine.Style presets: brightness, core px, reach px, optional fade) ---
+# Everything in the arena is only light on the glow layer; the player and darts keep their presets in their scripts.
+const GRID_GLOW := {"brightness": 0.08, "core": 0.8, "reach": 12.0}
+const BULLET_GLOW := {"brightness": 3.0, "core": 1.0, "reach": 24.0}
+const PARTICLE_GLOW := {"brightness": 4.0, "core": 1.0, "reach": 18.0}   # Times the particle's remaining life.
+const RING_GLOW := {"brightness": 3.0, "core": 2.0, "reach": 40.0}       # Times the ring's remaining life.
 
 const MUZZLE_BURST_COUNT := 2
 const MUZZLE_BURST_SPEED := 90.0
@@ -81,8 +93,11 @@ class Ring:
 	var color: Color
 
 
-var _bg: Node2D
 var _glow: Node2D
+var _grid_glow := GlowStyles.style("arena_grid", GRID_GLOW)
+var _bullet_glow := GlowStyles.style("arena_bullet", BULLET_GLOW)
+var _particle_glow := GlowStyles.style("arena_particle", PARTICLE_GLOW)
+var _ring_glow := GlowStyles.style("arena_explosion_ring", RING_GLOW)
 var _score_label: Label
 var _center_label: Label
 
@@ -101,19 +116,8 @@ var _shake := 0.0
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(BG_COLOR)
 
-	_bg = Node2D.new()
-	_bg.z_index = -1
-	add_child(_bg)
-	_bg.draw.connect(_draw_background)
-
-	# Additive layer for the glow halos, drawn behind the solid cores.
-	_glow = Node2D.new()
-	_glow.show_behind_parent = true
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_glow.material = mat
-	add_child(_glow)
-	_glow.draw.connect(_draw_glow)
+	# Additive HDR layer: the whole arena is drawn on it as neon light.
+	_glow = NeonLine.add_glow(self, _draw_glow)
 
 	_build_hud()
 	_reset()
@@ -121,6 +125,7 @@ func _ready() -> void:
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = NeonLine.TONEMAP_LAYER + 1    # Above the tone mapping, so the HUD keeps its colors.
 	add_child(layer)
 
 	_score_label = Label.new()
@@ -183,9 +188,7 @@ func _process(delta: float) -> void:
 	position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake
 
 	_score_label.text = "SCORE  %d      LIVES  %d" % [_score, _player.lives]
-	queue_redraw()
 	_glow.queue_redraw()
-	_bg.queue_redraw()
 
 
 # --- Player ---------------------------------------------------------------
@@ -370,57 +373,46 @@ func _update_effects(delta: float) -> void:
 			_rings.remove_at(i)
 
 
+
+
 # --- Drawing --------------------------------------------------------------
 
-func _draw_background() -> void:
-	var size := get_viewport_rect().size
-	var shift := fmod(_time * 12.0, GRID_STEP)
-	var x := -GRID_STEP + shift
-	while x < size.x + GRID_STEP:
-		_bg.draw_line(Vector2(x, -GRID_STEP), Vector2(x, size.y + GRID_STEP), GRID_COLOR, 1.0)
-		x += GRID_STEP
-	var y := -GRID_STEP + shift
-	while y < size.y + GRID_STEP:
-		_bg.draw_line(Vector2(-GRID_STEP, y), Vector2(size.x + GRID_STEP, y), GRID_COLOR, 1.0)
-		y += GRID_STEP
-
-
+## The whole arena is neon light on the glow layer: grid, darts, bullets, particles, rings and the player.
 func _draw_glow() -> void:
 	var g := _glow
+	_draw_grid(g)
 	for d in _darts:
 		d.draw_glow(g)
 
 	for b in _bullets:
-		var tail := b.pos - b.vel.normalized() * 16.0
-		g.draw_line(tail, b.pos, Color(BULLET_COLOR, 0.25), 9.0)
-		g.draw_circle(b.pos, 9.0, Color(BULLET_COLOR, 0.2))
+		var tail := b.pos - b.vel.normalized() * BULLET_TAIL
+		NeonLine.halo(g, PackedVector2Array([tail, b.pos]), BULLET_COLOR, _bullet_glow)
 
 	for p in _particles:
 		var k := p.life / p.max_life
-		g.draw_circle(p.pos, p.size * 3.0 * k, Color(p.color, 0.22 * k))
+		var dir := p.vel.normalized() if p.vel.length_squared() > 0.0 else Vector2.RIGHT
+		var length := maxf(p.vel.length() * PARTICLE_STREAK_TIME, p.size * PARTICLE_STREAK_MIN)
+		NeonLine.halo(g, PackedVector2Array([p.pos - dir * length, p.pos]), p.color, _particle_glow, k)
 
 	for r in _rings:
 		var k := r.life / r.max_life
 		var radius := r.max_radius * (1.0 - k * k)
-		g.draw_arc(r.pos, radius, 0.0, TAU, 48, Color(r.color, 0.35 * k), 10.0)
+		NeonLine.halo(g, NeonLine.circle_points(r.pos, radius, RING_SEGMENTS), r.color, _ring_glow, k)
+
+	_player.draw_glow(g)
 
 
-func _draw() -> void:
-	for d in _darts:
-		d.draw(self)
-
-	for b in _bullets:
-		var tail := b.pos - b.vel.normalized() * 14.0
-		draw_line(tail, b.pos, BULLET_COLOR, 2.5, true)
-		draw_circle(b.pos, 2.4, Color.WHITE, true, -1.0, true)
-
-	for p in _particles:
-		var k := p.life / p.max_life
-		draw_circle(p.pos, maxf(0.5, p.size * k), Color(p.color.lightened(0.3), k), true, -1.0, true)
-
-	for r in _rings:
-		var k := r.life / r.max_life
-		var radius := r.max_radius * (1.0 - k * k)
-		draw_arc(r.pos, radius, 0.0, TAU, 48, Color(r.color.lightened(0.3), k), 2.0, true)
-
-	_player.draw(self)
+## A dim scrolling neon grid behind everything.
+func _draw_grid(ci: CanvasItem) -> void:
+	var size := get_viewport_rect().size
+	var shift := fmod(_time * GRID_SCROLL_SPEED, GRID_STEP)
+	var x := -GRID_STEP + shift
+	while x < size.x + GRID_STEP:
+		NeonLine.halo(ci, PackedVector2Array([Vector2(x, -GRID_STEP), Vector2(x, size.y + GRID_STEP)]),
+			GRID_COLOR, _grid_glow)
+		x += GRID_STEP
+	var y := -GRID_STEP + shift
+	while y < size.y + GRID_STEP:
+		NeonLine.halo(ci, PackedVector2Array([Vector2(-GRID_STEP, y), Vector2(size.x + GRID_STEP, y)]),
+			GRID_COLOR, _grid_glow)
+		y += GRID_STEP
