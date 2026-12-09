@@ -4,3 +4,12 @@
 
 # IDE
 .idea/
+
+# Claude Code: local settings stay out; the project skills and agents that AGENTS.md links are shared.
+/.claude/*
+!/.claude/skills/
+!/.claude/agents/
+
+# Local Obsidian configuration and workspace state
+/.obsidian/
+/Docs/.obsidian/

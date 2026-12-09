@@ -1,6 +1,13 @@
 extends Node2D
 ## Neon arena: a small glowing orb auto-fires at flying neon snakes.
-## Move: WASD / arrows. Restart after game over: R, Enter or click.
+## Move: WASD / arrows / gamepad. Restart after game over: R, Enter, Space, click or gamepad A / Start.
+## Bindings are Input Map actions in project.godot (ADR 0002).
+
+const ACTION_MOVE_LEFT := &"move_left"
+const ACTION_MOVE_RIGHT := &"move_right"
+const ACTION_MOVE_UP := &"move_up"
+const ACTION_MOVE_DOWN := &"move_down"
+const ACTION_RESTART := &"restart"
 
 const BG_COLOR := Color(0.015, 0.01, 0.035)
 const GRID_COLOR := Color(0.45, 0.25, 1.0, 0.07)
@@ -160,14 +167,8 @@ func _reset() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _alive:
-		return
-	var restart := false
-	if event is InputEventKey and event.pressed and not event.echo:
-		restart = event.physical_keycode in [KEY_R, KEY_ENTER, KEY_SPACE]
-	elif event is InputEventMouseButton and event.pressed:
-		restart = true
-	if restart:
+	if not _alive and event.is_action_pressed(ACTION_RESTART):
+		get_viewport().set_input_as_handled()
 		_reset()
 
 
@@ -199,16 +200,8 @@ func _process(delta: float) -> void:
 # --- Player ---------------------------------------------------------------
 
 func _input_vector() -> Vector2:
-	var v := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		v.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		v.x += 1.0
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		v.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		v.y += 1.0
-	return v.normalized()
+	# Length is capped at 1, so diagonals are not faster; analog sticks give partial speed.
+	return Input.get_vector(ACTION_MOVE_LEFT, ACTION_MOVE_RIGHT, ACTION_MOVE_UP, ACTION_MOVE_DOWN)
 
 
 func _update_player(delta: float) -> void:

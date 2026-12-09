@@ -1,0 +1,34 @@
+# BackHome project map
+
+Start here after [agent instructions](../AGENTS.md). Read the row for the task, then only the relevant sections
+and source files. Verify details against the code before editing.
+
+## Find the system
+
+| Task | System documentation | Code entry point |
+|---|---|---|
+| Frame flow, game state, restart | [ADR 0001](Decisions/0001-code-drawn-single-script-arena.md) · [Frame flow](Architecture.md#frame-flow) | [neon_arena.gd](../scripts/neon_arena.gd) `_process`, `_reset` |
+| Player orb: movement, auto-aim, firing, lives, invulnerability, game over | [Player](Architecture.md#player) | [neon_arena.gd](../scripts/neon_arena.gd) `_update_player`, `_find_target`, `_check_player_hits` |
+| Neon snakes: spawning, difficulty ramp, orbit-and-dive steering, damage | [Snakes](Architecture.md#snakes) | [neon_arena.gd](../scripts/neon_arena.gd) `Snake`, `_update_spawning`, `_update_snake`, `_damage_snake` |
+| Bullets, particles, rings, screen shake | [Effects](Architecture.md#bullets-and-effects) | [neon_arena.gd](../scripts/neon_arena.gd) `_update_bullets`, `_burst`, `_add_ring` |
+| Rendering: background grid, additive glow, HUD | [Rendering](Architecture.md#rendering) · [HUD](Architecture.md#hud) | [neon_arena.gd](../scripts/neon_arena.gd) `_draw`, `_draw_glow`, `_draw_background`, `_build_hud` |
+| Input bindings | [ADR 0002](Decisions/0002-input-map-actions.md) | [project.godot](../project.godot) `[input]` |
+| Running, verification, documentation check | [Development](Development.md) | [verify_project_docs.gd](../tools/verify_project_docs.gd) |
+
+## Catalogs
+
+- [Runtime code](Reference/Runtime.md): one row per game script, its role.
+- [Scenes and assets](Reference/Assets.md): scenes and other assets.
+- [Tools](Reference/Tools.md): scripts that are not part of the game.
+
+## Documents
+
+- [Architecture and dependency rules](Architecture.md): systems, frame flow and boundaries.
+- [Development and verification](Development.md): tools, commands and checks.
+
+Run the [documentation check](Development.md#documentation-check) after changes: it checks links, sections and catalog coverage.
+
+## Decisions
+
+- [0001. One root script builds and draws the arena in code](Decisions/0001-code-drawn-single-script-arena.md)
+- [0002. Input through Input Map actions](Decisions/0002-input-map-actions.md)
