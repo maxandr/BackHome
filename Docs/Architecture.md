@@ -9,7 +9,8 @@ headers: constants, data classes, state, setup, `--- Player ---`, `--- Enemies -
 `--- Drawing ---`. Update functions change state only; drawing functions read state only.
 
 Enemy types live in their own scripts under `scripts/`: [dart.gd](../scripts/dart.gd) is the first extracted
-script ([ADR 0003](Decisions/0003-enemies-in-own-scripts.md)). When another system outgrows the root file it moves
+script ([ADR 0003](Decisions/0003-enemies-in-own-scripts.md)). The player is the data class `Player` in
+[player.gd](../scripts/player.gd). When another system outgrows the root file it moves
 the same way (a `class_name` data class or a helper `RefCounted`), and the root script keeps the frame flow.
 Dependencies point one way: systems never call back into the root script's drawing or HUD code.
 
@@ -17,28 +18,38 @@ Dependencies point one way: systems never call back into the root script's drawi
 
 - `_ready()` sets the clear color, creates the helper nodes (background, glow layer, HUD) and calls `_reset()`.
 - `_process(delta)` each frame:
-  1. advances `_time` and the invulnerability timer;
-  2. while alive: `_update_player`, `_update_spawning`;
+  1. advances `_time`;
+  2. `_update_player` (`Player.update` always runs so the invulnerability timer decays; aiming and firing only
+     while alive), then `_update_spawning` while alive;
   3. `Dart.update` for every dart, `_update_bullets`;
-  4. `_check_bullet_hits`, `_remove_spent_bullets`, then `_check_player_hits` while alive;
+  4. `_check_bullet_hits`, `_remove_spent_bullets`, then `_check_player_hits` (skipped unless `can_be_hit()`);
   5. `_update_effects`, `_remove_dead_darts` (darts are only marked `dead` during the frame and removed here);
   6. decays screen shake and offsets the root `position` by it, updates the score label;
   7. queues a redraw of the root, `_glow` and `_bg`.
 - Game state is held in `_`-prefixed members of the root script. `_reset()` re-initialises all of it; a restart
   is `_reset()` and nothing else, so every new piece of state must be reset there.
-- After game over (`_alive == false`) the world keeps simulating (darts, effects) but the player does not move,
+- After game over (`not _player.is_alive()`, i.e. zero lives) the world keeps simulating (darts, effects) but the player does not move,
   shoot or take hits; `_unhandled_input` restarts on the `restart` action (R, Enter, Space, left click,
   gamepad A / Start; [ADR 0002](Decisions/0002-input-map-actions.md)).
 
 ## Player
 
-- A glowing orb of `PLAYER_RADIUS`, moved at up to `PLAYER_SPEED` by the `move_*` actions (WASD, arrows, gamepad
-  D-pad / left stick; `Input.get_vector`, so a stick gives partial speed) and clamped to the viewport.
-- Auto-fire: every `FIRE_INTERVAL` it shoots at the nearest dart that is on screen (`_find_target`), leading the
-  target by the bullet's travel time (`_predict_position`). The fire timer carries its remainder, so the rate does
-  not depend on the frame rate. `_aim_dir` also drives the aim notch.
-- Lives: `PLAYER_MAX_LIVES`. Touching a dart (`Dart.overlaps_circle`) costs a life, kills that dart (no score) and
-  gives `INVULN_TIME` of invulnerability (the orb blinks). At zero lives `_game_over()` shows the score.
+- `Player` ([player.gd](../scripts/player.gd), `class_name`, `RefCounted`) is a data class like `Dart`: it holds
+  `pos`, `lives`, `invuln`, `fire_timer` and the tuning `const`s (`COLOR`, `RADIUS`, `RING_WIDTH`, `SPEED`,
+  `MAX_LIVES`, `INVULN_TIME`, `FIRE_INTERVAL`, ...). It knows nothing about the root script, input, the viewport or
+  enemies: the root passes in the move direction, the bounds and whether there is a target.
+- Contract: `_init(start)`, `update(delta, move_dir, bounds)`, `tick_fire(delta, has_target) -> bool` (true when a
+  shot is due), `muzzle_pos(aim_dir)`, `take_hit() -> bool` (true if it took the last life), `is_alive()`,
+  `can_be_hit()`, `draw(ci)`.
+- Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
+  stick gives partial speed) in `_input_vector` and passes them to `Player.update`, which moves at up to `SPEED`
+  and clamps the ring to the viewport.
+- Auto-fire: the root picks the nearest on-screen dart (`_find_target`) and leads it by the bullet's travel time
+  (`_predict_position`); `tick_fire` decides when to shoot (every `FIRE_INTERVAL`, carrying the remainder so the rate
+  does not depend on the frame rate) and `_fire_bullet` spawns the bullet at `muzzle_pos`.
+- Lives: `MAX_LIVES`. Touching a dart (`Dart.overlaps_circle`) costs a life, kills that dart (no score) and gives
+  `INVULN_TIME` of invulnerability (the ring blinks at `BLINK_RATE`). At zero lives `_game_over()` shows the score.
+- Look: a plain ring (`draw_arc`, `RADIUS`, `RING_WIDTH`) with no glow halo.
 
 ## Enemies
 
@@ -78,7 +89,8 @@ Everything is drawn with `CanvasItem` draw calls; there are no sprites or textur
 - `_glow` (`show_behind_parent`, `CanvasItemMaterial` with additive blend) draws soft halos through `_draw_glow`.
 - The root draws the solid shapes in `_draw`: darts, then bullets, particles, rings and the player.
 - Entities draw themselves through a passed `CanvasItem`: the root calls `d.draw(self)` in `_draw` and
-  `d.draw_glow(_glow)` in `_draw_glow`, so a dart's glow lands on the additive layer.
+  `d.draw_glow(_glow)` in `_draw_glow`, so a dart's glow lands on the additive layer; `_player.draw(self)` draws
+  the player last.
 - The helper nodes' `draw` signals are connected to the root script's functions, so those functions must draw
   through the helper node (`_bg.draw_line`, `g.draw_circle`), not through the root's own `draw_*`.
 

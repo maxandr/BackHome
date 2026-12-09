@@ -1,5 +1,5 @@
 extends Node2D
-## Neon arena: a small glowing orb auto-fires at flying neon darts.
+## Neon arena: a small neon ring auto-fires at flying neon darts.
 ## Move: WASD / arrows / gamepad. Restart after game over: R, Enter, Space, click or gamepad A / Start.
 ## Bindings are Input Map actions in project.godot (ADR 0002).
 
@@ -13,15 +13,8 @@ const BG_COLOR := Color(0.015, 0.01, 0.035)
 const GRID_COLOR := Color(0.45, 0.25, 1.0, 0.07)
 const GRID_STEP := 48.0
 
-const PLAYER_COLOR := Color(0.25, 1.0, 1.0)
 const BULLET_COLOR := Color(0.65, 1.0, 1.0)
 
-const PLAYER_RADIUS := 9.0
-const PLAYER_SPEED := 330.0
-const PLAYER_MAX_LIVES := 5
-const INVULN_TIME := 1.5
-const FIRE_INTERVAL := 0.22
-const MUZZLE_OFFSET := 4.0
 const MUZZLE_BURST_COUNT := 2
 const MUZZLE_BURST_SPEED := 90.0
 const MUZZLE_BURST_SIZE := 1.5
@@ -104,14 +97,9 @@ var _bullets: Array[Bullet] = []
 var _particles: Array[Particle] = []
 var _rings: Array[Ring] = []
 
-var _player_pos := Vector2.ZERO
-var _aim_dir := Vector2.RIGHT
-var _alive := true
-var _lives := PLAYER_MAX_LIVES
-var _invuln := 0.0
+var _player: Player
 var _score := 0
 var _time := 0.0
-var _fire_timer := 0.0
 var _spawn_timer := SPAWN_FIRST_DELAY
 var _shake := 0.0
 
@@ -143,7 +131,7 @@ func _build_hud() -> void:
 
 	_score_label = Label.new()
 	_score_label.position = Vector2(18, 12)
-	_style_label(_score_label, PLAYER_COLOR, 22)
+	_style_label(_score_label, Player.COLOR, 22)
 	layer.add_child(_score_label)
 
 	_center_label = Label.new()
@@ -168,46 +156,39 @@ func _reset() -> void:
 	_bullets.clear()
 	_particles.clear()
 	_rings.clear()
-	_player_pos = get_viewport_rect().size * 0.5
-	_aim_dir = Vector2.RIGHT
-	_alive = true
-	_lives = PLAYER_MAX_LIVES
-	_invuln = INVULN_TIME
+	_player = Player.new(get_viewport_rect().size * 0.5)
 	_score = 0
 	_time = 0.0
-	_fire_timer = 0.0
 	_spawn_timer = SPAWN_FIRST_DELAY
 	_shake = 0.0
 	_center_label.text = ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _alive and event.is_action_pressed(ACTION_RESTART):
+	if not _player.is_alive() and event.is_action_pressed(ACTION_RESTART):
 		get_viewport().set_input_as_handled()
 		_reset()
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	_invuln = maxf(0.0, _invuln - delta)
 
-	if _alive:
-		_update_player(delta)
+	_update_player(delta)
+	if _player.is_alive():
 		_update_spawning(delta)
 	for d in _darts:
-		d.update(delta, _player_pos)
+		d.update(delta, _player.pos)
 	_update_bullets(delta)
 	_check_bullet_hits()
 	_remove_spent_bullets()
-	if _alive:
-		_check_player_hits()
+	_check_player_hits()
 	_update_effects(delta)
 	_remove_dead_darts()
 
 	_shake = maxf(0.0, _shake - delta * SHAKE_DECAY)
 	position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake
 
-	_score_label.text = "SCORE  %d      LIVES  %d" % [_score, _lives]
+	_score_label.text = "SCORE  %d      LIVES  %d" % [_score, _player.lives]
 	queue_redraw()
 	_glow.queue_redraw()
 	_bg.queue_redraw()
@@ -221,26 +202,22 @@ func _input_vector() -> Vector2:
 
 
 func _update_player(delta: float) -> void:
-	var size := get_viewport_rect().size
-	var margin := Vector2(PLAYER_RADIUS, PLAYER_RADIUS)
-	_player_pos = (_player_pos + _input_vector() * PLAYER_SPEED * delta).clamp(margin, size - margin)
-
-	# Carry the remainder over so the fire rate does not depend on the frame rate.
-	_fire_timer -= delta
-	var target := _find_target()
-	if target == null:
-		_fire_timer = maxf(_fire_timer, 0.0)
+	_player.update(delta, _input_vector(), get_viewport_rect())
+	if not _player.is_alive():
 		return
-	_aim_dir = (_predict_position(target) - _player_pos).normalized()
-	if _fire_timer <= 0.0:
-		_fire_timer += FIRE_INTERVAL
-		var b := Bullet.new()
-		b.pos = _player_pos + _aim_dir * (PLAYER_RADIUS + MUZZLE_OFFSET)
-		b.prev_pos = b.pos
-		b.vel = _aim_dir * BULLET_SPEED
-		b.life = BULLET_LIFE
-		_bullets.append(b)
-		_burst(b.pos, PLAYER_COLOR, MUZZLE_BURST_COUNT, MUZZLE_BURST_SPEED, MUZZLE_BURST_SIZE)
+	var target := _find_target()
+	if _player.tick_fire(delta, target != null):
+		_fire_bullet((_predict_position(target) - _player.pos).normalized())
+
+
+func _fire_bullet(dir: Vector2) -> void:
+	var b := Bullet.new()
+	b.pos = _player.muzzle_pos(dir)
+	b.prev_pos = b.pos
+	b.vel = dir * BULLET_SPEED
+	b.life = BULLET_LIFE
+	_bullets.append(b)
+	_burst(b.pos, Player.COLOR, MUZZLE_BURST_COUNT, MUZZLE_BURST_SPEED, MUZZLE_BURST_SIZE)
 
 
 func _find_target() -> Dart:
@@ -250,7 +227,7 @@ func _find_target() -> Dart:
 	for d in _darts:
 		if not screen.has_point(d.pos):
 			continue
-		var dist := d.pos.distance_squared_to(_player_pos)
+		var dist := d.pos.distance_squared_to(_player.pos)
 		if dist < best_dist:
 			best_dist = dist
 			best = d
@@ -258,17 +235,17 @@ func _find_target() -> Dart:
 
 
 func _predict_position(d: Dart) -> Vector2:
-	var t := d.pos.distance_to(_player_pos) / BULLET_SPEED
+	var t := d.pos.distance_to(_player.pos) / BULLET_SPEED
 	return d.pos + d.velocity() * t
 
 
 func _check_player_hits() -> void:
-	if _invuln > 0.0:
+	if not _player.can_be_hit():
 		return
 	for d in _darts:
 		if d.dead:
 			continue
-		if d.overlaps_circle(_player_pos, PLAYER_RADIUS):
+		if d.overlaps_circle(_player.pos, Player.RADIUS):
 			d.kill()
 			_on_dart_killed(d, false)
 			_on_player_hit()
@@ -276,20 +253,17 @@ func _check_player_hits() -> void:
 
 
 func _on_player_hit() -> void:
-	_lives -= 1
-	_invuln = INVULN_TIME
 	_shake = SHAKE_PLAYER_HIT
-	_burst(_player_pos, PLAYER_COLOR, PLAYER_HIT_BURST_COUNT, PLAYER_HIT_BURST_SPEED, PLAYER_HIT_BURST_SIZE)
-	if _lives <= 0:
+	_burst(_player.pos, Player.COLOR, PLAYER_HIT_BURST_COUNT, PLAYER_HIT_BURST_SPEED, PLAYER_HIT_BURST_SIZE)
+	if _player.take_hit():
 		_game_over()
 
 
 func _game_over() -> void:
-	_alive = false
 	_shake = SHAKE_GAME_OVER
-	_burst(_player_pos, PLAYER_COLOR, 60, 520.0, 3.5)
-	_burst(_player_pos, Color.WHITE, 20, 300.0, 2.5)
-	_add_ring(_player_pos, PLAYER_COLOR, 160.0, 0.8)
+	_burst(_player.pos, Player.COLOR, 60, 520.0, 3.5)
+	_burst(_player.pos, Color.WHITE, 20, 300.0, 2.5)
+	_add_ring(_player.pos, Player.COLOR, 160.0, 0.8)
 	_center_label.text = "GAME OVER\nSCORE  %d\n\n[R] / click — restart" % _score
 
 
@@ -422,10 +396,6 @@ func _draw_background() -> void:
 		y += GRID_STEP
 
 
-func _player_visible() -> bool:
-	return _alive and (_invuln <= 0.0 or int(_time * 16.0) % 2 == 0)
-
-
 func _draw_glow() -> void:
 	var g := _glow
 	for d in _darts:
@@ -444,12 +414,6 @@ func _draw_glow() -> void:
 		var k := r.life / r.max_life
 		var radius := r.max_radius * (1.0 - k * k)
 		g.draw_arc(r.pos, radius, 0.0, TAU, 48, Color(r.color, 0.35 * k), 10.0)
-
-	if _player_visible():
-		var pulse := 1.0 + 0.12 * sin(_time * 6.0)
-		g.draw_circle(_player_pos, 40.0 * pulse, Color(PLAYER_COLOR, 0.09))
-		g.draw_circle(_player_pos, 22.0 * pulse, Color(PLAYER_COLOR, 0.2))
-		g.draw_circle(_player_pos, 13.0, Color(PLAYER_COLOR, 0.25))
 
 
 func _draw() -> void:
@@ -470,12 +434,4 @@ func _draw() -> void:
 		var radius := r.max_radius * (1.0 - k * k)
 		draw_arc(r.pos, radius, 0.0, TAU, 48, Color(r.color.lightened(0.3), k), 2.0, true)
 
-	if _player_visible():
-		draw_circle(_player_pos, PLAYER_RADIUS, Color(PLAYER_COLOR, 0.25), true, -1.0, true)
-		draw_arc(_player_pos, PLAYER_RADIUS, 0.0, TAU, 32, PLAYER_COLOR, 2.5, true)
-		draw_circle(_player_pos, PLAYER_RADIUS * 0.4, Color.WHITE, true, -1.0, true)
-		# Aim notch and a spinning orbit arc.
-		draw_line(_player_pos + _aim_dir * (PLAYER_RADIUS + 3.0), _player_pos + _aim_dir * (PLAYER_RADIUS + 9.0), PLAYER_COLOR, 2.5, true)
-		var a := _time * 4.0
-		draw_arc(_player_pos, PLAYER_RADIUS + 6.0, a, a + 1.3, 12, Color(PLAYER_COLOR, 0.8), 1.5, true)
-		draw_arc(_player_pos, PLAYER_RADIUS + 6.0, a + PI, a + PI + 1.3, 12, Color(PLAYER_COLOR, 0.8), 1.5, true)
+	_player.draw(self)

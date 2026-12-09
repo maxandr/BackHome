@@ -26,9 +26,9 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
 ## Verification
 
 - After every code change run the headless load check above; it must print no `SCRIPT ERROR` / parse errors.
-- Gameplay check (F5): the orb moves with WASD / arrows (and a gamepad, if connected) and stays on screen; it
+- Gameplay check (F5): the player ring moves with WASD / arrows (and a gamepad, if connected) and stays on screen; it
   auto-fires at the nearest dart; a hit dart flashes, three hits kill it with a burst, ring and shake;
-  touching a dart costs a life and the orb blinks; at zero lives GAME OVER shows the score and R / Enter / Space /
+  touching a dart costs a life and the ring blinks; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
   Darts get more numerous and faster over about a minute.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
