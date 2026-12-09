@@ -17,10 +17,11 @@ Dependencies point one way: systems never call back into the root script's drawi
 ## Maps
 
 - Maps: the arena ([2dScene.tscn](../2dScene.tscn), main scene), the [emotion lab](#emotion-lab)
-  ([emotion_lab.tscn](../emotion_lab.tscn)) and the [family walk](#family-walk) cartoon
-  ([family_walk.tscn](../family_walk.tscn)). Each is a scene with one root script that builds everything itself.
+  ([emotion_lab.tscn](../emotion_lab.tscn)), the [family walk](#family-walk) cartoon
+  ([family_walk.tscn](../family_walk.tscn)) and the [neon tunnel](#neon-tunnel) ([neon_tunnel.tscn](../neon_tunnel.tscn)).
+  Each is a scene with one root script that builds everything itself.
 - The `MapSwitcher` autoload ([map_switcher.gd](../scripts/map_switcher.gd)) switches maps on the `map_*` actions
-  (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk) with `change_scene_to_file`; a switch reloads the map from scratch
+  (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk, numpad 4 — neon tunnel) with `change_scene_to_file`; a switch reloads the map from scratch
   ([ADR 0004](Decisions/0004-map-switcher-autoload.md)). A new map is an entry in `MAPS` plus an Input Map action.
 - The `GlowTuner` autoload is on every map: a drawer for the neon glow values ([Rendering](#rendering)).
 
@@ -125,6 +126,27 @@ replays it at once.
   trees' halo shapes (`NeonLine.HaloShape`) are built once and cached. Characters are hollow, so the forest and
   their own glow show through.
   Effects are inner classes of the root: confetti `Particle` and the surprise `Spark`.
+
+## Neon tunnel
+
+An endless flight down a glowing tunnel, [neon_tunnel.tscn](../neon_tunnel.tscn) with
+[neon_tunnel.gd](../scripts/neon_tunnel.gd): no enemies, HUD or camera node; the move input only steers the view.
+
+- Pseudo-3D in a 2D scene: points live in tunnel space (x, y across the square cross-section from -1 to 1, z the
+  depth ahead of the camera) and `_project` maps them to the screen as `center + (x, y) * focal / z`, then rolls the
+  view. Segments are clipped at `Z_NEAR` (`_segment`); nothing is drawn beyond `Z_FAR`.
+- Bends: the tunnel's centerline winds (`_centerline`, sums of sine waves `BEND_X` / `BEND_Y`). Points are relative
+  to the centerline at their depth; the camera rides the centerline and looks down its tangent, so `_project` shifts
+  each point by how far the centerline has bent away from that line of sight by its depth, and the tunnel ahead
+  curves off. The view banks into turns by the sideways curvature (`BANK`).
+- Flight: `_travel` grows at `SPEED`; the grid's cross rings sit every `RING_STEP` shifted by it, so the grid scrolls
+  without moving any data. The long lines (`_rails`: corners and `WALL_LINES` per wall) are drawn as one segment per
+  ring gap so their color and fade follow the depth. Solids and sparks move their own z and respawn at `Z_FAR`.
+- Solids are wireframes as data (`SOLIDS`: vertices and edge index pairs; cube, square pyramid, tetrahedron,
+  octahedron) in the inner data class `Solid`, rotated about a random axis. A new solid is a new `SOLIDS` entry.
+- Look: everything is only `NeonLine` light on the glow layer from `NeonLine.add_glow`, styles `GRID_GLOW`,
+  `SOLID_GLOW`, `SPARK_GLOW` (tunable in the glow tuner). `_fade` dims with depth; the hue flows with time and depth
+  (`_hue_color`); a beat at `PULSE_BPM` brightens the grid and solids.
 
 ## Enemies
 

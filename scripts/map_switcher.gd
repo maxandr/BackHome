@@ -6,6 +6,7 @@ const MAPS: Dictionary[StringName, String] = {
 	InputActions.MAP_1: "res://2dScene.tscn",
 	InputActions.MAP_2: "res://emotion_lab.tscn",
 	InputActions.MAP_3: "res://family_walk.tscn",
+	InputActions.MAP_4: "res://neon_tunnel.tscn",
 }
 
 

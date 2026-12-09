@@ -19,7 +19,8 @@ script should know about the others.
 
 ## Status
 Accepted and implemented: numpad 1 — arena ([2dScene.tscn](../../2dScene.tscn)), numpad 2 — emotion lab
-([emotion_lab.tscn](../../emotion_lab.tscn)).
+([emotion_lab.tscn](../../emotion_lab.tscn)), numpad 3 — family walk ([family_walk.tscn](../../family_walk.tscn)),
+numpad 4 — neon tunnel ([neon_tunnel.tscn](../../neon_tunnel.tscn)).
 
 ## Rejected
 - A menu scene: not needed yet for two maps.

@@ -33,7 +33,11 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
   touching a dart costs a life and the ring blinks; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
   Darts get more numerous and faster over about a minute.
-- Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, numpad 3 the family walk, from any map.
+- Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, numpad 3 the family walk, numpad 4 the neon
+  tunnel, from any map.
+- Neon tunnel check (`neon_tunnel.tscn`, numpad 4): the grid tunnel flies toward the camera without seams and
+  winds left, right, up and down, the view banking into turns; colors flow along it, wireframe solids tumble past and sparks streak by; WASD steers the view. Frames: `& $godot --path .
+  res://neon_tunnel.tscn --write-movie <dir>/f.png --fixed-fps 10 --quit-after 60`.
 - Emotion lab check (`emotion_lab.tscn`, F6): only the ring is on screen, zoomed in; it starts as the plain ring (1);
   2 / 3 / 4 switch fear / joy / anger with a short cross-fade; the ring moves with WASD.
 - Family walk check (`family_walk.tscn`, numpad 3): fades in, the family walks (no arms), the child stops at
