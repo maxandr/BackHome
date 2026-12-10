@@ -38,10 +38,10 @@ Dependencies point one way: systems never call back into the root script's drawi
 
 - `_ready()` sets the clear color, creates the helper nodes (glow layer with tone mapping, HUD) and calls `_reset()`.
 - `_process(delta)` each frame:
-  1. advances `_time`;
+  1. advances `_time` and keeps the walls around the view (`_walls.update`);
   2. `_update_player` (`Player.update` always runs so the invulnerability timer decays; aiming and firing only
      while alive), then `_update_spawning` while alive;
-  3. `Dart.update` for every dart, `_update_projectiles` (each projectile moves and its hits are applied);
+  3. `Dart.update` for every dart, `_bounce_darts_off_walls`, `_update_projectiles` (each projectile moves and its hits are applied);
   4. `_remove_spent_projectiles`, then `_check_player_hits` (skipped unless `can_be_hit()`);
   5. `_update_effects`, `_remove_dead_darts` (darts are only marked `dead` during the frame and removed here);
   6. updates the score label (the `FollowCamera` decays its shake in its own `_process`);
@@ -59,7 +59,7 @@ Dependencies point one way: systems never call back into the root script's drawi
   `SPEED_PER_LAYER`, `MAX_LIVES`, `INVULN_TIME`, `FIRE_INTERVAL`, ...). It knows nothing about the root script, input,
   the viewport or enemies: the root passes in the move direction, the bounds and the aim.
 - Contract: `_init(start, gear := [])` (GearLayer presets, innermost first; the emotion lab passes none),
-  `update(delta, move_dir, bounds := Rect2())` (empty bounds: unbounded), `fire(delta, aim_dir, has_target, darts) -> Array[Projectile]`, `hit_radius()`,
+  `update(delta, move_dir, bounds := Rect2(), walls: ArenaWalls = null)` (empty bounds: unbounded; no walls: nothing blocks), `fire(delta, aim_dir, has_target, darts) -> Array[Projectile]`, `hit_radius()`,
   `speed()`, `pose() -> ShipPose`, `shed() -> GearLayer` (null if none), `take_hit() -> GearLayer` (the broken
   layer, or null when it cost a life), `flash_mood(mood, duration)`, `is_alive()`, `can_be_hit()`, `draw_glow(ci)`.
 - Hull: the ship is a pseudo-3D neon wireframe (`ShipHull`, [ship_hull.gd](../scripts/ship_hull.gd), strokes in
@@ -102,11 +102,19 @@ Dependencies point one way: systems never call back into the root script's drawi
 - Character: the inner ring is sampled at `CHARACTER_POINTS` with `RingMood` offsets (scaled by `MOOD_SCALE`) through
   a `MoodBlend`; idle is yellow. The root flashes moods with `flash_mood`: hit -> fear, kill by the player -> joy,
   shed -> anger; the player returns to idle after the duration.
+- Dash: the `dash` action (Shift, gamepad RB) calls `Player.dash()` in the arena: a velocity of `DASH_SPEED` along
+  the hull's nose (`forward()`), added on top of the normal movement and fading by `DASH_DECAY` per second
+  (about `DASH_SPEED / DASH_DECAY` px in total), with `DASH_COOLDOWN` between dashes; the hull stretches by up to
+  `DASH_STRETCH` more while it lasts. When a dash starts, the root bursts exhaust particles behind the ship and
+  shakes the camera (`SHAKE_DASH`). While `Player.dash_strength()` stays above `DASH_TRAIL_MIN_STRENGTH`, the root
+  drops the ship's tail position into a `DashTrail` each frame; every point glows for `DASH_TRAIL_LIFE`, so the
+  neon line fades from its far end (a new dash starts a new trail). No invulnerability.
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
   and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds if
-  they have an area (the emotion lab passes its `MAP_SIZE`). The arena passes none: it has no fixed size or walls,
-  and a `FollowCamera` ([follow_camera.gd](../scripts/follow_camera.gd)) with the arena's `CAMERA_ZOOM` (0.5,
+  they have an area (the emotion lab passes its `MAP_SIZE`). The arena passes none: it has no fixed size or outer
+  border, only the [walls](#walls) scattered over it (the player stops at a wall and slides along it; a dash into a
+  wall fades: head-on it stops, glancing it keeps the part along the wall), and a `FollowCamera` ([follow_camera.gd](../scripts/follow_camera.gd)) with the arena's `CAMERA_ZOOM` (0.5,
   zoomed out; the debug zoom multiplies on top of it, so x1.00 in the readout is this base view) follows the player, looking ahead
   along its motion (`LEAD_TIME` of the target's velocity, measured from its per-frame displacement, at most
   `LEAD_MAX` screen px, eased by `LEAD_RESPONSE`; the emotion lab gets the same lead); spawning, targeting,
@@ -249,11 +257,28 @@ it; each bobs and sways with flickering exhaust. No gameplay, camera node or inp
   frame, so fast bullets do not tunnel through a dart at a low frame rate. Beams use `hits_segment` too, blasts
   `overlaps_circle`.
 
+## Walls
+
+- `ArenaWalls` ([arena_walls.gd](../scripts/arena_walls.gd), `RefCounted`) holds the obstacle walls of the endless
+  arena; each `Wall` is a segment thickened by `HALF_WIDTH`. It knows nothing about the root: the root passes in the
+  visible rect and the queries' arguments.
+- Chunks: the world is split into `CHUNK_SIZE` squares. `update(view)` generates every chunk near the view and drops
+  those far outside it. A chunk's walls (0..`WALLS_PER_CHUNK_MAX`, random angle and length) come from a generator
+  seeded with the layout seed and the chunk coordinates, so a revisited chunk looks the same; walls closer than
+  `SAFE_RADIUS` to the spawn point are skipped. A query looks only at the chunks around it.
+- Queries: `move_circle(from, motion, radius)` (the player: sub-steps of at most `MOVE_STEP`, so it slides along walls
+  and does not tunnel at dash speed), `resolve_circle(pos, radius)` (darts: pushed out of walls, then
+  `Dart.bounce` reflects the heading), `segment_hit(from, to, radius)` (projectiles: the first entry point or
+  `Vector2.INF`). `draw_glow(ci, view)` outlines the walls on screen.
+- Frame order: `update` first in `_process`, the player moves against walls in `_update_player`, darts bounce right
+  after `Dart.update`, projectiles check walls in their `update`. The root creates a new `ArenaWalls` with a random
+  seed in `_reset`, so each run has a new layout. Walls do no damage.
+
 ## Projectiles and effects
 
 - `Projectile` ([projectile.gd](../scripts/projectile.gd)) is the base of everything a weapon emits; the root knows
-  only it ([ADR 0007](Decisions/0007-weapons-and-projectiles-as-classes.md)). Contract: `update(delta, darts) ->
-  Array[Projectile.Hit]` (moves or animates and detects hits against live darts; never calls `take_hit`),
+  only it ([ADR 0007](Decisions/0007-weapons-and-projectiles-as-classes.md)). Contract: `update(delta, darts, walls) ->
+  Array[Projectile.Hit]` (moves or animates and detects hits against live darts and walls; never calls `take_hit`),
   `is_spent(bounds)`, `muzzle_pos()`, `set_anchor(player_pos)` (only beams follow the player), `draw_glow(ci)`, plus
   `color` and `leader` (the first projectile of a volley gets the muzzle burst). Static `nearest_dart` is shared by
   missiles and lightning.
@@ -265,6 +290,8 @@ it; each bobs and sways with flickering exhaust. No gameplay, camera node or inp
   `Missile` (`MissileWeapon`): flies straight for `ARM_TIME`, then homes on the nearest dart, explodes on contact or
   after `LIFE` and hits every dart in `BLAST_RADIUS`. `Arc` (`ArcWeapon`): hits its chained darts on its first update,
   then only flickers (the jagged path is regenerated in `update`, never in `draw_glow`).
+  Walls stop them: a bullet breaks at a wall, a missile explodes there, a beam is clipped at the first wall (`_end`),
+  lightning ends at the first wall on its chain and skips the darts beyond it.
 - `Particle` (`_burst`) and `Ring` (`_add_ring`) are pure visuals with a lifetime; particles slow down with drag.
 - Screen shake: hits and deaths call `FollowCamera.shake(amount)` (`SHAKE_*` in the root; a weaker shake never cuts
   a stronger one short); the camera decays it by `SHAKE_DECAY` per second and jitters its `offset`, so the HUD and the
@@ -279,7 +306,7 @@ Everything is drawn with `CanvasItem` draw calls; there are no sprites (the only
 - The whole arena is neon light: there are no solid shapes, the root has no `_draw`. `_glow`, created by
   `NeonLine.add_glow` (`show_behind_parent`, additive blend, `NeonLine` halos lit by the neon-integral shader in
   HDR, then a full-screen tone mapping layer; [ADR 0005](Decisions/0005-analytic-neon-glow-shader.md)), draws
-  everything through `_draw_glow`: the scrolling grid (`_draw_grid`, endless: it fills the visible area at any zoom), darts, projectiles (`p.draw_glow`), particles
+  everything through `_draw_glow`: the scrolling grid (`_draw_grid`, endless: it fills the visible area at any zoom), the walls (`ArenaWalls.draw_glow`), darts, projectiles (`p.draw_glow`), particles
   (a streak along their velocity, dimmed by remaining life), rings (a circle, dimmed by remaining life), dropped
   gear layers and the player last. The HUD CanvasLayer sits above the tone mapping layer.
 - Each element glows with its own `NeonLine.Style` preset (`brightness`, `core`, `reach`, optional `fade` and `width`), a

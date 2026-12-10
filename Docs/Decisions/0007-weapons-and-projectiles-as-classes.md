@@ -25,6 +25,9 @@ chain lightning), each with its own motion, hit detection and look.
 ## Status
 Accepted and implemented.
 
+Update: `update` now also takes the arena's `ArenaWalls`: `update(delta, darts, walls)`; a projectile stops or is
+clipped at a wall ([Architecture](../Architecture.md#walls)).
+
 ## Rejected
 - A `type` field with a `match` in the root: every new kind would edit the root's update, hit and draw code.
 - One universal projectile with many flags (homing, pierce, chain, blast): a growing pile of conditionals that

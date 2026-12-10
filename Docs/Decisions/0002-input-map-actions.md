@@ -22,7 +22,7 @@ adds polling code with every hotkey. The same rule was adopted in the previous p
 
 ## Status
 Accepted and implemented. Actions: `move_left` / `move_right` / `move_up` / `move_down` (WASD, arrows, gamepad
-D-pad and left stick), `restart` (R, Enter, keypad Enter, Space, left click, gamepad A and Start), `shed_layer` (Q, gamepad LB) and, for the
+D-pad and left stick), `restart` (R, Enter, keypad Enter, Space, left click, gamepad A and Start), `shed_layer` (Q, gamepad LB), `dash` (Shift, gamepad RB) and, for the
 emotion lab, `emotion_neutral` / `emotion_fear` / `emotion_joy` / `emotion_anger` (1 / 2 / 3 / 4, gamepad
 A / X / Y / B), and the map switch
 actions `map_1` / `map_2` / `map_3` / `map_4` (numpad 1 / 2 / 3 / 4; [ADR 0004](0004-map-switcher-autoload.md)).

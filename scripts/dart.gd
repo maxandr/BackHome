@@ -102,6 +102,15 @@ func hits_segment(from: Vector2, to: Vector2, radius: float) -> bool:
 	return pos.distance_to(closest) < HIT_RADIUS + radius
 
 
+## Moves to `new_pos` (pushed out of a wall) and reflects the heading off the wall's `normal`, unless it already
+## points away from the wall.
+func bounce(new_pos: Vector2, normal: Vector2) -> void:
+	pos = new_pos
+	var dir := Vector2.from_angle(heading)
+	if dir.dot(normal) < 0.0:
+		heading = dir.bounce(normal).angle()
+
+
 ## Applies one hit; returns true if this hit killed the dart.
 func take_hit() -> bool:
 	hp -= 1

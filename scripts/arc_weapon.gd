@@ -37,10 +37,11 @@ class Arc extends Projectile:
 		targets = chained
 		color = arc_color
 
-	func update(delta: float, _darts: Array[Dart]) -> Array[Hit]:
+	func update(delta: float, _darts: Array[Dart], walls: ArenaWalls) -> Array[Hit]:
 		var hits: Array[Hit] = []
 		if not _struck:
 			_struck = true
+			_cut_at_wall(walls)
 			for i in targets.size():
 				if targets[i].dead:
 					continue
@@ -68,6 +69,17 @@ class Arc extends Projectile:
 		NeonLine.halo(ci, _points, Color.WHITE, ArcWeapon._core_glow, k)
 		for i in range(1, nodes.size()):
 			NeonLine.halo(ci, NeonLine.circle_points(nodes[i], FLASH_RADIUS * k, FLASH_SEGMENTS), color, ArcWeapon._core_glow, k)
+
+	## The lightning stops at the first wall on its way: the path ends there and the darts beyond it are not hit.
+	func _cut_at_wall(walls: ArenaWalls) -> void:
+		for i in nodes.size() - 1:
+			var wall_hit := walls.segment_hit(nodes[i], nodes[i + 1], 0.0)
+			if wall_hit == Vector2.INF:
+				continue
+			nodes = nodes.slice(0, i + 1)
+			nodes.append(wall_hit)
+			targets = targets.slice(0, i)
+			return
 
 	## The nodes joined by links, each link split into points with random sideways offsets (the ends stay put).
 	func _jagged() -> PackedVector2Array:

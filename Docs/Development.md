@@ -31,7 +31,7 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
 - Gameplay check (F5): the player ring moves with WASD / arrows (and a gamepad, if connected) with no walls: the camera follows it
   and the grid scrolls past; it
   auto-fires at the nearest dart; a hit dart flashes, three hits kill it with a burst, ring and shake;
-  touching a dart breaks the outermost gear layer (a life only with no layers) and the player blinks; Q / LB sheds a layer; at zero lives GAME OVER shows the score and R / Enter / Space /
+  touching a dart breaks the outermost gear layer (a life only with no layers) and the player blinks; Q / LB sheds a layer; Shift / RB dashes forward along the nose; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
   Darts get more numerous and faster over about a minute.
 - Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, numpad 3 the family walk, numpad 4 the neon

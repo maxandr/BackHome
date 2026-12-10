@@ -49,7 +49,7 @@ class Missile extends Projectile:
 		color = missile_color
 		trail.append(start)
 
-	func update(delta: float, darts: Array[Dart]) -> Array[Hit]:
+	func update(delta: float, darts: Array[Dart], walls: ArenaWalls) -> Array[Hit]:
 		if exploding:
 			blast_time += delta
 			return []
@@ -61,10 +61,14 @@ class Missile extends Projectile:
 				heading = rotate_toward(heading, (target.pos - pos).angle(), TURN_RATE * delta)
 		speed = minf(speed + ACCEL * delta, MAX_SPEED)
 		pos += Vector2.from_angle(heading) * speed * delta
+		var wall_hit := walls.segment_hit(prev_pos, pos, HIT_RADIUS)
+		var hit_wall := wall_hit != Vector2.INF
+		if hit_wall:
+			pos = wall_hit
 		trail.append(pos)
 		if trail.size() > TRAIL_POINTS:
 			trail.remove_at(0)
-		if age >= LIFE or _touches_dart(darts):
+		if hit_wall or age >= LIFE or _touches_dart(darts):
 			return _explode(darts)
 		return []
 

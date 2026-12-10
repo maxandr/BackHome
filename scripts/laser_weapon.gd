@@ -34,6 +34,7 @@ class Beam extends Projectile:
 	var _cooldown: float
 	var _muzzle_radius: float
 	var _cooldowns: Dictionary[Dart, float] = {}
+	var _end: Vector2   # The beam's tip, clipped at the first wall.
 
 	func _init(start_origin: Vector2, muzzle_radius: float, from_angle: float, to_angle: float, sweep_time: float,
 			beam_length: float, hit_cooldown: float, beam_color: Color) -> void:
@@ -45,8 +46,9 @@ class Beam extends Projectile:
 		_length = beam_length
 		_cooldown = hit_cooldown
 		color = beam_color
+		_end = _tip()
 
-	func update(delta: float, darts: Array[Dart]) -> Array[Hit]:
+	func update(delta: float, darts: Array[Dart], walls: ArenaWalls) -> Array[Hit]:
 		t += delta
 		for d: Dart in _cooldowns.keys():
 			_cooldowns[d] -= delta
@@ -54,12 +56,14 @@ class Beam extends Projectile:
 				_cooldowns.erase(d)
 		var hits: Array[Hit] = []
 		var tip := _tip()
+		var wall_hit := walls.segment_hit(origin, tip, 0.0)
+		_end = wall_hit if wall_hit != Vector2.INF else tip
 		for d in darts:
-			if d.dead or _cooldowns.has(d) or not d.hits_segment(origin, tip, WIDTH):
+			if d.dead or _cooldowns.has(d) or not d.hits_segment(origin, _end, WIDTH):
 				continue
 			var hit := Hit.new()
 			hit.dart = d
-			hit.pos = Geometry2D.get_closest_point_to_segment(d.pos, origin, tip)
+			hit.pos = Geometry2D.get_closest_point_to_segment(d.pos, origin, _end)
 			hit.color = color
 			hits.append(hit)
 			_cooldowns[d] = _cooldown
@@ -76,7 +80,7 @@ class Beam extends Projectile:
 
 	func draw_glow(ci: CanvasItem) -> void:
 		var k := clampf(minf(t / FADE_IN, (_duration - t) / FADE_OUT), 0.0, 1.0)
-		var line := PackedVector2Array([origin, _tip()])
+		var line := PackedVector2Array([origin, _end])
 		NeonLine.halo(ci, line, color, LaserWeapon._glow, k)
 		NeonLine.halo(ci, line, color.lightened(CORE_LIGHTEN), LaserWeapon._core_glow, k)
 		NeonLine.halo(ci, NeonLine.circle_points(origin, FLARE_RADIUS * k, FLARE_SEGMENTS), color, LaserWeapon._core_glow, k)

@@ -16,7 +16,8 @@ var leader := false   ## First projectile of a volley: the root makes one muzzle
 
 
 ## Moves / animates and returns the hits of this frame. Must skip dead darts and never call `take_hit` itself.
-func update(_delta: float, _darts: Array[Dart]) -> Array[Hit]:
+## `walls` stop the projectile (`ArenaWalls.segment_hit`); the root always passes them.
+func update(_delta: float, _darts: Array[Dart], _walls: ArenaWalls) -> Array[Hit]:
 	return []
 
 

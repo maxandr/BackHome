@@ -2,7 +2,7 @@ class_name Player
 extends RefCounted
 ## Player: a blue frame ring around a small character ring (it shows moods), gear modules on a 3D wireframe ship hull
 ## that turns, rolls and stretches with movement (each module fires its own kind of weapon, the core fires plain bullets), lives,
-## and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
+## a forward dash, and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
 ## makes the player smaller and faster but weaker.
 ## Plain data class (ADR 0001): it gets its input direction, bounds and target state as arguments
 ## and knows nothing about the root script, the scene tree, the viewport or the enemies.
@@ -29,7 +29,13 @@ const MAX_ROLL := 0.45             # rad of roll at full bank (~26°).
 const STRETCH := 0.12              # Extra length at full speed.
 const STRETCH_THIN := 0.02         # Width lost at full speed.
 const STRETCH_RESPONSE := 8.0      # Per second: how fast the stretch follows the speed.
-const CORE_WEAPON := {"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
+# Dash: a sharp burst forward along the hull's nose that fades out quickly (~DASH_SPEED / DASH_DECAY px in total).
+const DASH_SPEED := 2200.0        # px/s at the start of the dash, added on top of the normal movement.
+const DASH_DECAY := 8.0            # Per second: how fast the dash speed fades.
+const DASH_COOLDOWN := 0.7         # s between dashes.
+const BLOCKED_EPSILON := 0.01      # px: a move shorter than asked by more than this was blocked by a wall.
+const DASH_STRETCH := 1.5         # Extra stretch target at the dash's peak speed.
+const CORE_WEAPON :={"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
 
 # The character: the inner ring whose outline follows a RingMood, scaled down so it never touches the frame.
 const CHARACTER_RADIUS := 5.0
@@ -60,7 +66,9 @@ var _mood_timer := 0.0
 var _clock := 0.0
 var _heading := -PI * 0.5   ## Hull nose direction, rad; starts pointing up.
 var _bank := 0.0            ## -1..1, positive while turning clockwise.
-var _stretch := 0.0         ## 0..1, follows the move speed.
+var _stretch := 0.0         ## 0..1, follows the move speed (more while dashing).
+var _dash_vel := Vector2.ZERO
+var _dash_cooldown := 0.0
 
 
 ## `gear` is a list of GearLayer presets, innermost first; empty for an ungeared ring.
@@ -94,9 +102,28 @@ func speed() -> float:
 	return SPEED * pow(SPEED_PER_LAYER, layers.size())
 
 
+## Hull nose direction as a unit vector.
+func forward() -> Vector2:
+	return Vector2.from_angle(_heading)
+
+
+## 0..1: the dash's current speed relative to its peak; 0 when not dashing.
+func dash_strength() -> float:
+	return _dash_vel.length() / DASH_SPEED
+
+
+## Starts a dash along the nose; returns false (no dash) when dead or still on cooldown.
+func dash() -> bool:
+	if not is_alive() or _dash_cooldown > 0.0:
+		return false
+	_dash_vel = forward() * DASH_SPEED
+	_dash_cooldown = DASH_COOLDOWN
+	return true
+
+
 ## Moves by `move_dir` (length up to 1) and keeps the player inside `bounds`; an empty `bounds` (no area) leaves
-## the movement unbounded.
-func update(delta: float, move_dir: Vector2, bounds := Rect2()) -> void:
+## the movement unbounded. With `walls` the player stops at them and slides along them; a dash into a wall fades.
+func update(delta: float, move_dir: Vector2, bounds := Rect2(), walls: ArenaWalls = null) -> void:
 	invuln = maxf(0.0, invuln - delta)
 	_clock += delta
 	for layer in layers:
@@ -104,11 +131,26 @@ func update(delta: float, move_dir: Vector2, bounds := Rect2()) -> void:
 	_update_mood(delta)
 	if not is_alive():
 		return
-	pos += move_dir * speed() * delta
+	_move(delta, move_dir, walls)
+	_update_dash(delta)
 	if bounds.has_area():
 		var margin := Vector2.ONE * hit_radius()
 		pos = pos.clamp(bounds.position + margin, bounds.end - margin)
 	_update_hull(delta, move_dir)
+
+
+## Applies the walk and dash velocity; walls shorten the move, and the dash keeps only the part that was not blocked
+## (head-on it stops, glancing it keeps the part along the wall).
+func _move(delta: float, move_dir: Vector2, walls: ArenaWalls) -> void:
+	var motion := (move_dir * speed() + _dash_vel) * delta
+	if walls == null:
+		pos += motion
+		return
+	var target := walls.move_circle(pos, motion, hit_radius())
+	var moved := target - pos
+	if moved.length() < motion.length() - BLOCKED_EPSILON:
+		_dash_vel = _dash_vel.project(moved) if moved.length() > BLOCKED_EPSILON else Vector2.ZERO
+	pos = target
 
 
 ## Turns the nose toward the move direction; the turn speed sets the bank, the move speed the stretch.
@@ -119,7 +161,13 @@ func _update_hull(delta: float, move_dir: Vector2) -> void:
 		turn = angle_difference(_heading, turned) / (TURN_RATE * delta)
 		_heading = turned
 	_bank = lerpf(_bank, turn, 1.0 - exp(-BANK_RESPONSE * delta))
-	_stretch = lerpf(_stretch, move_dir.length(), 1.0 - exp(-STRETCH_RESPONSE * delta))
+	var stretch_target := move_dir.length() + DASH_STRETCH * _dash_vel.length() / DASH_SPEED
+	_stretch = lerpf(_stretch, stretch_target, 1.0 - exp(-STRETCH_RESPONSE * delta))
+
+
+func _update_dash(delta: float) -> void:
+	_dash_vel *= exp(-DASH_DECAY * delta)
+	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 
 
 ## Advances every weapon and returns the projectiles due this frame (the core and each layer fire independently;

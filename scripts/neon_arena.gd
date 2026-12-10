@@ -1,6 +1,6 @@
 extends Node2D
 ## Neon arena: a small neon ring auto-fires at flying neon darts.
-## Move: WASD / arrows / gamepad. Drop the outermost gear layer: Q / gamepad LB. Restart after game over: R, Enter, Space, click or gamepad A / Start.
+## Move: WASD / arrows / gamepad. Drop the outermost gear layer: Q / gamepad LB. Dash forward: Shift / gamepad RB. Restart after game over: R, Enter, Space, click or gamepad A / Start.
 ## Bindings are Input Map actions in project.godot (ADR 0002); their names are in InputActions.
 
 const BG_COLOR := Color(0.015, 0.01, 0.035)
@@ -30,6 +30,15 @@ const KILL_SCORE := 100
 const SHAKE_PLAYER_HIT := 14.0
 const SHAKE_GAME_OVER := 20.0
 const SHAKE_KILL := 8.0
+const SHAKE_DASH := 4.0
+
+const DASH_BURST_COUNT := 10
+const DASH_BURST_SPEED := 220.0
+const DASH_BURST_SIZE := 2.0
+const DASH_BURST_OFFSET := 14.0      # Px behind the ship's center, at the tail.
+const DASH_TRAIL_LIFE := 0.5         # s each point of the dash trail glows before it is gone.
+const DASH_TRAIL_MIN_STRENGTH := 0.1 # The trail stops growing once the dash fades below this share of its peak.
+const DASH_TRAIL_GLOW := {"brightness": 3.0, "core": 2.5, "reach": 30.0}   # Times the point's remaining life.
 
 const HIT_BURST_COUNT := 6
 const HIT_BURST_SPEED := 260.0
@@ -77,6 +86,13 @@ class DroppedLayer:
 	var life: float
 
 
+## The glowing line a dash leaves behind: points dropped at the ship's tail, each fading on its own.
+class DashTrail:
+	var points := PackedVector2Array()
+	var ages := PackedFloat32Array()
+	var growing := true   ## Still gets new points while the dash lasts.
+
+
 class Particle:
 	var pos: Vector2
 	var vel: Vector2
@@ -99,6 +115,7 @@ var _camera: FollowCamera
 var _grid_glow := GlowStyles.style("arena_grid", GRID_GLOW)
 var _particle_glow := GlowStyles.style("arena_particle", PARTICLE_GLOW)
 var _ring_glow := GlowStyles.style("arena_explosion_ring", RING_GLOW)
+var _trail_glow := GlowStyles.style("arena_dash_trail", DASH_TRAIL_GLOW)
 var _score_label: Label
 var _center_label: Label
 
@@ -107,8 +124,10 @@ var _projectiles: Array[Projectile] = []
 var _particles: Array[Particle] = []
 var _rings: Array[Ring] = []
 var _dropped: Array[DroppedLayer] = []
+var _trails: Array[DashTrail] = []
 
 var _player: Player
+var _walls: ArenaWalls
 var _score := 0
 var _time := 0.0
 var _spawn_timer := SPAWN_FIRST_DELAY
@@ -121,7 +140,7 @@ func _ready() -> void:
 	_glow = NeonLine.add_glow(self, _draw_glow)
 
 	_build_hud()
-	# Follows the player, so the arena has no walls; it also carries the screen shake.
+	# Follows the player through an endless field (no outer border, only scattered walls); it also carries the screen shake.
 	_camera = FollowCamera.new(_view_rect().get_center(), CAMERA_ZOOM)
 	add_child(_camera)
 	_reset()
@@ -160,7 +179,10 @@ func _reset() -> void:
 	_particles.clear()
 	_rings.clear()
 	_dropped.clear()
+	_trails.clear()
 	_player = Player.new(_view_rect().get_center(), GearLayer.PRESETS.slice(0, START_GEAR))
+	_walls = ArenaWalls.new(_player.pos, randi())   # A new layout every run.
+	_walls.update(_view_rect())
 	_score = 0
 	_time = 0.0
 	_spawn_timer = SPAWN_FIRST_DELAY
@@ -177,16 +199,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		var layer := _player.shed()
 		if layer != null:
 			_on_layer_dropped(layer, false)
+	elif event.is_action_pressed(InputActions.DASH):
+		get_viewport().set_input_as_handled()
+		if _player.dash():
+			_on_dash()
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	_walls.update(_view_rect())
 
 	_update_player(delta)
 	if _player.is_alive():
 		_update_spawning(delta)
 	for d in _darts:
 		d.update(delta, _player.pos)
+	_bounce_darts_off_walls()
 	_update_projectiles(delta)
 	_remove_spent_projectiles()
 	_check_player_hits()
@@ -201,16 +229,64 @@ func _process(delta: float) -> void:
 # --- Player ---------------------------------------------------------------
 
 func _update_player(delta: float) -> void:
-	_player.update(delta, InputActions.move_vector())
+	_player.update(delta, InputActions.move_vector(), Rect2(), _walls)
 	if not _player.is_alive():
 		return
 	_camera.follow(_player.pos)
+	_extend_trail()
 	var target := _find_target()
 	var aim_dir := Vector2.ZERO
 	if target != null:
 		aim_dir = (_predict_position(target) - _player.pos).normalized()
 	for p in _player.fire(delta, aim_dir, target != null, _darts):
 		_launch(p)
+
+
+## Exhaust flash behind the ship and a small kick of the camera.
+func _on_dash() -> void:
+	_burst(_dash_tail(), Player.COLOR, DASH_BURST_COUNT, DASH_BURST_SPEED, DASH_BURST_SIZE)
+	_camera.shake(SHAKE_DASH)
+	for t in _trails:
+		t.growing = false
+	_trails.append(DashTrail.new())
+	_extend_trail()
+
+
+func _dash_tail() -> Vector2:
+	return _player.pos - _player.forward() * DASH_BURST_OFFSET
+
+
+## Adds the ship's tail to the newest trail while the dash is still strong.
+func _extend_trail() -> void:
+	if _trails.is_empty() or not _trails.back().growing:
+		return
+	var t: DashTrail = _trails.back()
+	if not _player.is_alive() or _player.dash_strength() < DASH_TRAIL_MIN_STRENGTH:
+		t.growing = false
+		return
+	t.points.append(_dash_tail())
+	t.ages.append(0.0)
+
+
+## Ages the trail points and drops the faded ones from the old end.
+func _update_trails(delta: float) -> void:
+	for i in range(_trails.size() - 1, -1, -1):
+		var t := _trails[i]
+		for j in t.ages.size():
+			t.ages[j] += delta
+		while not t.ages.is_empty() and t.ages[0] >= DASH_TRAIL_LIFE:
+			t.ages.remove_at(0)
+			t.points.remove_at(0)
+		if t.points.is_empty() and not t.growing:
+			_trails.remove_at(i)
+
+
+## Each segment glows by the remaining life of its newer end, so the trail fades from the far end.
+func _draw_trails(ci: CanvasItem) -> void:
+	for t in _trails:
+		for j in range(1, t.points.size()):
+			var k := 1.0 - t.ages[j] / DASH_TRAIL_LIFE
+			NeonLine.halo(ci, PackedVector2Array([t.points[j - 1], t.points[j]]), Player.COLOR, _trail_glow, k)
 
 
 ## Adds a fresh projectile; the first one of a volley makes the muzzle burst.
@@ -327,6 +403,16 @@ func _on_dart_killed(d: Dart, by_player: bool) -> void:
 	_add_ring(d.pos, Dart.COLOR, KILL_RING_RADIUS, KILL_RING_LIFE)
 
 
+## Darts cannot fly through walls: a dart pushed out of a wall turns away from it.
+func _bounce_darts_off_walls() -> void:
+	for d in _darts:
+		if d.dead:
+			continue
+		var fixed := _walls.resolve_circle(d.pos, Dart.HIT_RADIUS)
+		if fixed != d.pos:
+			d.bounce(fixed, (fixed - d.pos).normalized())
+
+
 func _remove_dead_darts() -> void:
 	for i in range(_darts.size() - 1, -1, -1):
 		if _darts[i].dead:
@@ -339,7 +425,7 @@ func _remove_dead_darts() -> void:
 func _update_projectiles(delta: float) -> void:
 	for p in _projectiles:
 		p.set_anchor(_player.pos)
-		for hit in p.update(delta, _darts):
+		for hit in p.update(delta, _darts, _walls):
 			_apply_hit(hit)
 
 
@@ -400,14 +486,16 @@ func _update_effects(delta: float) -> void:
 		_dropped[i].life -= delta
 		if _dropped[i].life <= 0.0:
 			_dropped.remove_at(i)
+	_update_trails(delta)
 
 
 # --- Drawing --------------------------------------------------------------
 
-## The whole arena is neon light on the glow layer: grid, darts, projectiles, particles, rings and the player.
+## The whole arena is neon light on the glow layer: grid, walls, darts, projectiles, particles, rings and the player.
 func _draw_glow() -> void:
 	var g := _glow
 	_draw_grid(g)
+	_walls.draw_glow(g, _view_rect())
 	for d in _darts:
 		d.draw_glow(g)
 
@@ -429,6 +517,7 @@ func _draw_glow() -> void:
 		var k := d.life / DROP_LIFE
 		d.layer.draw_glow(g, d.pose, k, (1.0 - k) * DROP_DRIFT)
 
+	_draw_trails(g)
 	_player.draw_glow(g)
 
 
@@ -449,6 +538,6 @@ func _draw_grid(ci: CanvasItem) -> void:
 
 
 ## The part of the world on screen: the viewport rect seen through the canvas transform (camera, debug zoom).
-## The arena has no fixed size; the player, spawning, targeting, projectiles and the grid all use this.
+## The arena has no fixed size; the player, spawning, targeting, projectiles, the walls and the grid all use this.
 func _view_rect() -> Rect2:
 	return get_canvas_transform().affine_inverse() * get_viewport_rect()

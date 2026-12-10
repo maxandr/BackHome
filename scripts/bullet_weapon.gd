@@ -35,10 +35,14 @@ class Bullet extends Projectile:
 		vel = dir * SPEED
 		color = bullet_color
 
-	func update(delta: float, darts: Array[Dart]) -> Array[Hit]:
+	func update(delta: float, darts: Array[Dart], walls: ArenaWalls) -> Array[Hit]:
 		prev_pos = pos
 		pos += vel * delta
 		life -= delta
+		var wall_hit := walls.segment_hit(prev_pos, pos, RADIUS)
+		if wall_hit != Vector2.INF:
+			pos = wall_hit   # A dart before the wall is still hit: the test below only covers up to the wall.
+			_spent = true
 		var hits: Array[Hit] = []
 		for d in darts:
 			if d.dead or not d.hits_segment(prev_pos, pos, RADIUS):
