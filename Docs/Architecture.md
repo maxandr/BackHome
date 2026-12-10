@@ -118,7 +118,13 @@ Dependencies point one way: systems never call back into the root script's drawi
   strength, so the trail is brightest where the dash began, `DASH_TRAIL_FADE`); every point glows for
   `DASH_TRAIL_LIFE`, so the neon line fades from its far end (a new dash starts a new trail). Every
   `DASH_GHOST_INTERVAL` it also leaves a `DashGhost`, an afterimage of the hull and gear in the ship's pose that fades
-  over `DASH_GHOST_LIFE`, and sheds a spark backward. No invulnerability.
+  over `DASH_GHOST_LIFE`, and sheds a spark backward.
+- Dash ram: while `dash_strength()` is at least `DASH_RAM_MIN_STRENGTH`, `Player.is_ramming()` is true and
+  `can_be_hit()` false (darts cannot hurt the ship). Each frame the root's `_check_dash_rams` sweeps the ship's path
+  from its position at the start of the frame (`_ram_from`) to the new one with radius `ram_radius()` (hit radius +
+  `DASH_RAM_REACH`), so a fast dash does not skip a dart; every dart it touches takes `DASH_RAM_DAMAGE` hp once per
+  dash (`_rammed`, cleared on each dash). The damage goes through `_damage_dart`, shared with projectile hits
+  (hit effects, score, kill).
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
   and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds if

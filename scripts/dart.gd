@@ -111,9 +111,9 @@ func bounce(new_pos: Vector2, normal: Vector2) -> void:
 		heading = dir.bounce(normal).angle()
 
 
-## Applies one hit; returns true if this hit killed the dart.
-func take_hit() -> bool:
-	hp -= 1
+## Applies one hit of `damage` hp; returns true if this hit killed the dart.
+func take_hit(damage := 1) -> bool:
+	hp -= damage
 	flash = 1.0
 	if hp <= 0:
 		dead = true

@@ -2,7 +2,7 @@ class_name Player
 extends RefCounted
 ## Player: a blue frame ring around a small character ring (it shows moods), gear modules on a 3D wireframe ship hull
 ## that turns, rolls and stretches with movement (each module fires its own kind of weapon, the core fires plain bullets), lives,
-## a forward dash, and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
+## a forward dash that rams darts (and shields the ship while it is strong), and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
 ## makes the player smaller and faster but weaker.
 ## Plain data class (ADR 0001): it gets its input direction, bounds and target state as arguments
 ## and knows nothing about the root script, the scene tree, the viewport or the enemies.
@@ -13,7 +13,7 @@ const FRAME_COLOR := Color(0.2, 0.35, 1.0)
 const RADIUS := 9.0                # The frame ring; the hit radius with no layers.
 const RING_WIDTH := 2.5            # Solid ring of the emotion lab.
 const RING_SEGMENTS := 32
-const SPEED := 450.0
+const SPEED := 860.0
 const SPEED_PER_LAYER := 0.85      # Move speed factor for each worn layer.
 const MAX_LIVES := 5
 const INVULN_TIME := 1.5
@@ -40,6 +40,10 @@ const DASH_COOLDOWN := 0.7         # s between dashes.
 const BLOCKED_EPSILON := 0.01      # px: a move shorter than asked by more than this was blocked by a wall.
 const DASH_STRETCH := 1.5         # Extra stretch target at the dash's peak speed.
 const DASH_GLOW_BOOST := 1.5       # The hull glows this much brighter (times the dash strength) while dashing.
+# Ramming: while the dash is at least this strong the ship cannot be hit and damages every dart it touches.
+const DASH_RAM_MIN_STRENGTH := 0.25
+const DASH_RAM_DAMAGE := 2         # Dart hp taken by one ram (once per dart per dash).
+const DASH_RAM_REACH := 6.0        # Px added to the hit radius for the ram test.
 const CORE_WEAPON :={"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
 
 # The character: the inner ring whose outline follows a RingMood, scaled down so it never touches the frame.
@@ -89,7 +93,17 @@ func is_alive() -> bool:
 
 
 func can_be_hit() -> bool:
-	return is_alive() and invuln <= 0.0
+	return is_alive() and invuln <= 0.0 and not is_ramming()
+
+
+## True while the dash is strong enough to ram darts (and shield the ship from them).
+func is_ramming() -> bool:
+	return is_alive() and dash_strength() >= DASH_RAM_MIN_STRENGTH
+
+
+## Radius of the ram test around the ship's path.
+func ram_radius() -> float:
+	return hit_radius() + DASH_RAM_REACH
 
 
 ## Hit radius of the outermost layer, or the frame's with no layers.

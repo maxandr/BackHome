@@ -151,6 +151,8 @@ var _trails: Array[DashTrail] = []
 var _ghosts: Array[DashGhost] = []
 var _ghost_timer := 0.0
 var _dash_snapped := true   ## False from a dash press until its wind-up ends.
+var _rammed: Array[Dart] = []   ## Darts already hit by the current dash (a dash rams each dart once).
+var _ram_from := Vector2.ZERO   ## Player position at the start of the frame: the ram test sweeps from here.
 
 var _player: Player
 var _walls: ArenaWalls
@@ -208,6 +210,7 @@ func _reset() -> void:
 	_trails.clear()
 	_ghosts.clear()
 	_dash_snapped = true
+	_rammed.clear()
 	_player = Player.new(_view_rect().get_center(), GearLayer.PRESETS.slice(0, START_GEAR))
 	_walls = ArenaWalls.new(_player.pos, randi())   # A new layout every run.
 	_walls.update(_view_rect())
@@ -245,6 +248,7 @@ func _process(delta: float) -> void:
 	_bounce_darts_off_walls()
 	_update_projectiles(delta)
 	_remove_spent_projectiles()
+	_check_dash_rams()
 	_check_player_hits()
 	_update_effects(delta)
 	_remove_dead_darts()
@@ -257,6 +261,7 @@ func _process(delta: float) -> void:
 # --- Player ---------------------------------------------------------------
 
 func _update_player(delta: float) -> void:
+	_ram_from = _player.pos
 	_player.update(delta, InputActions.move_vector(), Rect2(), _walls)
 	if not _player.is_alive():
 		return
@@ -279,7 +284,20 @@ func _on_dash() -> void:
 	_trails.append(DashTrail.new())
 	_ghost_timer = 0.0
 	_dash_snapped = false
+	_rammed.clear()
 	_extend_trail()
+
+
+## While the dash rams, every dart touched by the ship's path this frame takes the ram damage, once per dash.
+## The path is swept, so a fast dash cannot skip a dart between two frames.
+func _check_dash_rams() -> void:
+	if not _player.is_ramming():
+		return
+	for d in _darts:
+		if d.dead or _rammed.has(d) or not d.hits_segment(_ram_from, _player.pos, _player.ram_radius()):
+			continue
+		_rammed.append(d)
+		_damage_dart(d, d.pos, Player.COLOR, Player.DASH_RAM_DAMAGE)
 
 
 ## Fires the dash's bang once, on the frame its wind-up ends and the ship snaps to full speed.
@@ -520,10 +538,15 @@ func _update_projectiles(delta: float) -> void:
 func _apply_hit(hit: Projectile.Hit) -> void:
 	if hit.dart.dead:
 		return
-	var killed := hit.dart.take_hit()
-	_on_dart_hit(hit.dart, hit.pos, hit.color)
+	_damage_dart(hit.dart, hit.pos, hit.color, 1)
+
+
+## The player's damage to a dart (a projectile or a dash ram): hit effects and score, and the kill if it was the last hp.
+func _damage_dart(d: Dart, hit_pos: Vector2, hit_color: Color, damage: int) -> void:
+	var killed := d.take_hit(damage)
+	_on_dart_hit(d, hit_pos, hit_color)
 	if killed:
-		_on_dart_killed(hit.dart, true)
+		_on_dart_killed(d, true)
 
 
 # Runs after the update, so a projectile that hit a dart on its last frame still counted.
