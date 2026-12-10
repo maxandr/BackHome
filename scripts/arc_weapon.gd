@@ -1,0 +1,104 @@
+class_name ArcWeapon
+extends Weapon
+## Chain lightning: strikes the nearest dart within `reach`, then jumps to the nearest unhit dart within
+## `chain_range` of the last one, `chain` more times. Fires only when a dart is in reach.
+
+const LIFE := 0.22
+const JITTER_INTERVAL := 0.03
+const SEGMENTS_PER_LINK := 6
+const JAG := 10.0             # Largest sideways offset of a jagged point.
+const FLASH_RADIUS := 7.0
+const FLASH_SEGMENTS := 12
+
+const GLOW := {"brightness": 4.0, "core": 1.5, "reach": 30.0}        # NeonLine.Style presets.
+const CORE_GLOW := {"brightness": 6.0, "core": 1.0, "reach": 8.0}
+
+static var _glow := GlowStyles.style("weapon_arc", GLOW)
+static var _core_glow := GlowStyles.style("weapon_arc_core", CORE_GLOW)
+
+var reach := 300.0           ## First jump, from the player.
+var chain := 4               ## Extra jumps.
+var chain_range := 180.0     ## Longest jump between darts.
+
+
+## One lightning strike: damages the chained darts on its first update and shows a flickering jagged path.
+class Arc extends Projectile:
+	var nodes := PackedVector2Array()    # Start point, then the chained darts' positions at fire time.
+	var targets: Array[Dart] = []
+	var life := LIFE
+	var _jitter_timer := 0.0
+	var _points := PackedVector2Array()
+	var _struck := false
+
+	func _init(start: Vector2, chained: Array[Dart], arc_color: Color) -> void:
+		nodes.append(start)
+		for d in chained:
+			nodes.append(d.pos)
+		targets = chained
+		color = arc_color
+
+	func update(delta: float, _darts: Array[Dart]) -> Array[Hit]:
+		var hits: Array[Hit] = []
+		if not _struck:
+			_struck = true
+			for i in targets.size():
+				if targets[i].dead:
+					continue
+				var hit := Hit.new()
+				hit.dart = targets[i]
+				hit.pos = nodes[i + 1]
+				hit.color = color
+				hits.append(hit)
+		life -= delta
+		_jitter_timer -= delta
+		if _jitter_timer <= 0.0:
+			_jitter_timer = JITTER_INTERVAL
+			_points = _jagged()
+		return hits
+
+	func is_spent(_bounds: Rect2) -> bool:
+		return life <= 0.0
+
+	func muzzle_pos() -> Vector2:
+		return nodes[0]
+
+	func draw_glow(ci: CanvasItem) -> void:
+		var k := clampf(life / LIFE, 0.0, 1.0)
+		NeonLine.halo(ci, _points, color, ArcWeapon._glow, k)
+		NeonLine.halo(ci, _points, Color.WHITE, ArcWeapon._core_glow, k)
+		for i in range(1, nodes.size()):
+			NeonLine.halo(ci, NeonLine.circle_points(nodes[i], FLASH_RADIUS * k, FLASH_SEGMENTS), color, ArcWeapon._core_glow, k)
+
+	## The nodes joined by links, each link split into points with random sideways offsets (the ends stay put).
+	func _jagged() -> PackedVector2Array:
+		var result := PackedVector2Array([nodes[0]])
+		for i in nodes.size() - 1:
+			var a := nodes[i]
+			var b := nodes[i + 1]
+			var side := (b - a).normalized().orthogonal()
+			for j in range(1, SEGMENTS_PER_LINK):
+				var p := a.lerp(b, float(j) / SEGMENTS_PER_LINK)
+				result.append(p + side * randf_range(-JAG, JAG))
+			result.append(b)
+		return result
+
+
+func can_fire(origin: Vector2, darts: Array[Dart]) -> bool:
+	return Projectile.nearest_dart(darts, origin, reach) != null
+
+
+func fire(origin: Vector2, muzzle_radius: float, _aim_dir: Vector2, _base_angle: float,
+		darts: Array[Dart]) -> Array[Projectile]:
+	var first := Projectile.nearest_dart(darts, origin, reach)
+	if first == null:
+		return []
+	var chained: Array[Dart] = [first]
+	for i in chain:
+		var next := Projectile.nearest_dart(darts, chained.back().pos, chain_range, chained)
+		if next == null:
+			break
+		chained.append(next)
+	var start := origin + (first.pos - origin).normalized() * muzzle_radius
+	var arc := Arc.new(start, chained, color)
+	arc.leader = true
+	return [arc]

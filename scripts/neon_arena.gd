@@ -1,6 +1,6 @@
 extends Node2D
 ## Neon arena: a small neon ring auto-fires at flying neon darts.
-## Move: WASD / arrows / gamepad. Restart after game over: R, Enter, Space, click or gamepad A / Start.
+## Move: WASD / arrows / gamepad. Drop the outermost gear layer: Q / gamepad LB. Restart after game over: R, Enter, Space, click or gamepad A / Start.
 ## Bindings are Input Map actions in project.godot (ADR 0002); their names are in InputActions.
 
 const BG_COLOR := Color(0.015, 0.01, 0.035)
@@ -8,8 +8,6 @@ const GRID_COLOR := Color(0.45, 0.25, 1.0)
 const GRID_STEP := 48.0
 const GRID_SCROLL_SPEED := 12.0
 
-const BULLET_COLOR := Color(0.65, 1.0, 1.0)
-const BULLET_TAIL := 16.0
 const PARTICLE_STREAK_TIME := 0.03   # A particle glows as a streak of its last this many seconds of flight...
 const PARTICLE_STREAK_MIN := 1.0     # ...but at least its size times this long.
 const RING_SEGMENTS := 48
@@ -17,7 +15,6 @@ const RING_SEGMENTS := 48
 # --- Neon glow of each element (NeonLine.Style presets: brightness, core px, reach px, optional fade) ---
 # Everything in the arena is only light on the glow layer; the player and darts keep their presets in their scripts.
 const GRID_GLOW := {"brightness": 0.08, "core": 0.8, "reach": 12.0}
-const BULLET_GLOW := {"brightness": 3.0, "core": 1.0, "reach": 24.0}
 const PARTICLE_GLOW := {"brightness": 4.0, "core": 1.0, "reach": 18.0}   # Times the particle's remaining life.
 const RING_GLOW := {"brightness": 3.0, "core": 2.0, "reach": 40.0}       # Times the ring's remaining life.
 
@@ -25,11 +22,6 @@ const MUZZLE_BURST_COUNT := 2
 const MUZZLE_BURST_SPEED := 90.0
 const MUZZLE_BURST_SIZE := 1.5
 const TARGET_SCREEN_INSET := 12.0
-
-const BULLET_SPEED := 980.0
-const BULLET_LIFE := 1.5
-const BULLET_RADIUS := 3.0
-const BULLET_BOUNDS_MARGIN := 50.0
 
 const HIT_SCORE := 10
 const KILL_SCORE := 100
@@ -57,6 +49,15 @@ const PLAYER_HIT_BURST_COUNT := 24
 const PLAYER_HIT_BURST_SPEED := 380.0
 const PLAYER_HIT_BURST_SIZE := 3.0
 
+const DROP_LIFE := 0.6                # A dropped layer drifts away from the ship and fades over this time.
+const DROP_DRIFT := 40.0              # Px it has drifted at the end of its life (hull parts backward, drones outward).
+const DROP_BURST_PER_TIP := 3
+const DROP_BURST_SPEED := 200.0
+const DROP_BURST_SIZE := 2.0
+const MOOD_FEAR_TIME := 1.2
+const MOOD_JOY_TIME := 0.6
+const MOOD_ANGER_TIME := 0.8
+
 const SPAWN_FIRST_DELAY := 0.5
 const SPAWN_MARGIN := 60.0
 const SPAWN_BASE_CAP := 3
@@ -69,10 +70,9 @@ const SPAWN_SPEED_BONUS_RATE := 0.8
 const SPAWN_SPEED_BONUS_MAX := 60.0
 
 
-class Bullet:
-	var pos: Vector2
-	var prev_pos: Vector2
-	var vel: Vector2
+class DroppedLayer:
+	var layer: GearLayer
+	var hull: Transform2D   ## The ship's hull when the layer came off; the layer drifts outward from it.
 	var life: float
 
 
@@ -95,16 +95,16 @@ class Ring:
 
 var _glow: Node2D
 var _grid_glow := GlowStyles.style("arena_grid", GRID_GLOW)
-var _bullet_glow := GlowStyles.style("arena_bullet", BULLET_GLOW)
 var _particle_glow := GlowStyles.style("arena_particle", PARTICLE_GLOW)
 var _ring_glow := GlowStyles.style("arena_explosion_ring", RING_GLOW)
 var _score_label: Label
 var _center_label: Label
 
 var _darts: Array[Dart] = []
-var _bullets: Array[Bullet] = []
+var _projectiles: Array[Projectile] = []
 var _particles: Array[Particle] = []
 var _rings: Array[Ring] = []
+var _dropped: Array[DroppedLayer] = []
 
 var _player: Player
 var _score := 0
@@ -152,10 +152,11 @@ func _style_label(label: Label, color: Color, font_size: int) -> void:
 
 func _reset() -> void:
 	_darts.clear()
-	_bullets.clear()
+	_projectiles.clear()
 	_particles.clear()
 	_rings.clear()
-	_player = Player.new(get_viewport_rect().size * 0.5)
+	_dropped.clear()
+	_player = Player.new(get_viewport_rect().size * 0.5, GearLayer.PRESETS)
 	_score = 0
 	_time = 0.0
 	_spawn_timer = SPAWN_FIRST_DELAY
@@ -167,6 +168,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _player.is_alive() and event.is_action_pressed(InputActions.RESTART):
 		get_viewport().set_input_as_handled()
 		_reset()
+	elif _player.is_alive() and event.is_action_pressed(InputActions.SHED_LAYER):
+		get_viewport().set_input_as_handled()
+		var layer := _player.shed()
+		if layer != null:
+			_on_layer_dropped(layer, false)
 
 
 func _process(delta: float) -> void:
@@ -177,9 +183,8 @@ func _process(delta: float) -> void:
 		_update_spawning(delta)
 	for d in _darts:
 		d.update(delta, _player.pos)
-	_update_bullets(delta)
-	_check_bullet_hits()
-	_remove_spent_bullets()
+	_update_projectiles(delta)
+	_remove_spent_projectiles()
 	_check_player_hits()
 	_update_effects(delta)
 	_remove_dead_darts()
@@ -187,7 +192,7 @@ func _process(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * SHAKE_DECAY)
 	position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake
 
-	_score_label.text = "SCORE  %d      LIVES  %d" % [_score, _player.lives]
+	_score_label.text = "SCORE  %d      LIVES  %d      GEAR  %d" % [_score, _player.lives, _player.layers.size()]
 	_glow.queue_redraw()
 
 
@@ -198,18 +203,18 @@ func _update_player(delta: float) -> void:
 	if not _player.is_alive():
 		return
 	var target := _find_target()
-	if _player.tick_fire(delta, target != null):
-		_fire_bullet((_predict_position(target) - _player.pos).normalized())
+	var aim_dir := Vector2.ZERO
+	if target != null:
+		aim_dir = (_predict_position(target) - _player.pos).normalized()
+	for p in _player.fire(delta, aim_dir, target != null, _darts):
+		_launch(p)
 
 
-func _fire_bullet(dir: Vector2) -> void:
-	var b := Bullet.new()
-	b.pos = _player.muzzle_pos(dir)
-	b.prev_pos = b.pos
-	b.vel = dir * BULLET_SPEED
-	b.life = BULLET_LIFE
-	_bullets.append(b)
-	_burst(b.pos, Player.COLOR, MUZZLE_BURST_COUNT, MUZZLE_BURST_SPEED, MUZZLE_BURST_SIZE)
+## Adds a fresh projectile; the first one of a volley makes the muzzle burst.
+func _launch(p: Projectile) -> void:
+	_projectiles.append(p)
+	if p.leader:
+		_burst(p.muzzle_pos(), p.color, MUZZLE_BURST_COUNT, MUZZLE_BURST_SPEED, MUZZLE_BURST_SIZE)
 
 
 func _find_target() -> Dart:
@@ -227,7 +232,7 @@ func _find_target() -> Dart:
 
 
 func _predict_position(d: Dart) -> Vector2:
-	var t := d.pos.distance_to(_player.pos) / BULLET_SPEED
+	var t := d.pos.distance_to(_player.pos) / BulletWeapon.SPEED
 	return d.pos + d.velocity() * t
 
 
@@ -237,7 +242,7 @@ func _check_player_hits() -> void:
 	for d in _darts:
 		if d.dead:
 			continue
-		if d.overlaps_circle(_player.pos, Player.RADIUS):
+		if d.overlaps_circle(_player.pos, _player.hit_radius()):
 			d.kill()
 			_on_dart_killed(d, false)
 			_on_player_hit()
@@ -247,8 +252,27 @@ func _check_player_hits() -> void:
 func _on_player_hit() -> void:
 	_shake = SHAKE_PLAYER_HIT
 	_burst(_player.pos, Player.COLOR, PLAYER_HIT_BURST_COUNT, PLAYER_HIT_BURST_SPEED, PLAYER_HIT_BURST_SIZE)
-	if _player.take_hit():
+	var broken := _player.take_hit()
+	_player.flash_mood(Player.mood_fear, MOOD_FEAR_TIME)
+	if broken != null:
+		_on_layer_dropped(broken, true)
+	elif not _player.is_alive():
 		_game_over()
+
+
+## A layer left the player (broken by a hit or shed on purpose): it flies apart as an effect.
+func _on_layer_dropped(layer: GearLayer, broken: bool) -> void:
+	var d := DroppedLayer.new()
+	d.layer = layer
+	d.hull = _player.hull()
+	d.life = DROP_LIFE
+	_dropped.append(d)
+	for p in layer.tips(d.hull):
+		_burst(p, layer.color, DROP_BURST_PER_TIP, DROP_BURST_SPEED, DROP_BURST_SIZE)
+	if broken:
+		_shake = SHAKE_PLAYER_HIT
+	else:
+		_player.flash_mood(Player.mood_anger, MOOD_ANGER_TIME)
 
 
 func _game_over() -> void:
@@ -282,15 +306,16 @@ func _spawn_dart() -> void:
 	_darts.append(Dart.new(start, heading, speed_bonus))
 
 
-func _on_dart_hit(_d: Dart, hit_pos: Vector2) -> void:
+func _on_dart_hit(_d: Dart, hit_pos: Vector2, hit_color: Color) -> void:
 	_score += HIT_SCORE
 	_burst(hit_pos, Dart.COLOR, HIT_BURST_COUNT, HIT_BURST_SPEED, HIT_BURST_SIZE)
-	_burst(hit_pos, BULLET_COLOR, HIT_SPARK_COUNT, HIT_SPARK_SPEED, HIT_SPARK_SIZE)
+	_burst(hit_pos, hit_color, HIT_SPARK_COUNT, HIT_SPARK_SPEED, HIT_SPARK_SIZE)
 
 
 func _on_dart_killed(d: Dart, by_player: bool) -> void:
 	if by_player:
 		_score += KILL_SCORE
+		_player.flash_mood(Player.mood_joy, MOOD_JOY_TIME)
 	_shake = maxf(_shake, SHAKE_KILL)
 	for p in d.outline_points():
 		_burst(p, Dart.COLOR, KILL_BURST_COUNT, KILL_BURST_SPEED, KILL_BURST_SIZE)
@@ -304,36 +329,31 @@ func _remove_dead_darts() -> void:
 			_darts.remove_at(i)
 
 
-# --- Bullets & effects ----------------------------------------------------
+# --- Projectiles & effects ------------------------------------------------
 
-func _update_bullets(delta: float) -> void:
-	for b in _bullets:
-		b.prev_pos = b.pos
-		b.pos += b.vel * delta
-		b.life -= delta
-
-
-# Runs after _check_bullet_hits, so a bullet that crossed a dart on its last frame still hits.
-func _remove_spent_bullets() -> void:
-	var bounds := get_viewport_rect().grow(BULLET_BOUNDS_MARGIN)
-	for i in range(_bullets.size() - 1, -1, -1):
-		var b := _bullets[i]
-		if b.life <= 0.0 or not bounds.has_point(b.pos):
-			_bullets.remove_at(i)
+## Every projectile follows the player, moves and reports its hits; the root applies the damage.
+func _update_projectiles(delta: float) -> void:
+	for p in _projectiles:
+		p.set_anchor(_player.pos)
+		for hit in p.update(delta, _darts):
+			_apply_hit(hit)
 
 
-func _check_bullet_hits() -> void:
-	for i in range(_bullets.size() - 1, -1, -1):
-		var b := _bullets[i]
-		for d in _darts:
-			if d.dead or not d.hits_segment(b.prev_pos, b.pos, BULLET_RADIUS):
-				continue
-			var killed := d.take_hit()
-			_on_dart_hit(d, b.pos)
-			if killed:
-				_on_dart_killed(d, true)
-			_bullets.remove_at(i)
-			break
+func _apply_hit(hit: Projectile.Hit) -> void:
+	if hit.dart.dead:
+		return
+	var killed := hit.dart.take_hit()
+	_on_dart_hit(hit.dart, hit.pos, hit.color)
+	if killed:
+		_on_dart_killed(hit.dart, true)
+
+
+# Runs after the update, so a projectile that hit a dart on its last frame still counted.
+func _remove_spent_projectiles() -> void:
+	var bounds := get_viewport_rect()
+	for i in range(_projectiles.size() - 1, -1, -1):
+		if _projectiles[i].is_spent(bounds):
+			_projectiles.remove_at(i)
 
 
 func _burst(pos: Vector2, color: Color, count: int, speed: float, size: float) -> void:
@@ -371,22 +391,24 @@ func _update_effects(delta: float) -> void:
 		_rings[i].life -= delta
 		if _rings[i].life <= 0.0:
 			_rings.remove_at(i)
-
-
+	for i in range(_dropped.size() - 1, -1, -1):
+		_dropped[i].layer.update(delta)
+		_dropped[i].life -= delta
+		if _dropped[i].life <= 0.0:
+			_dropped.remove_at(i)
 
 
 # --- Drawing --------------------------------------------------------------
 
-## The whole arena is neon light on the glow layer: grid, darts, bullets, particles, rings and the player.
+## The whole arena is neon light on the glow layer: grid, darts, projectiles, particles, rings and the player.
 func _draw_glow() -> void:
 	var g := _glow
 	_draw_grid(g)
 	for d in _darts:
 		d.draw_glow(g)
 
-	for b in _bullets:
-		var tail := b.pos - b.vel.normalized() * BULLET_TAIL
-		NeonLine.halo(g, PackedVector2Array([tail, b.pos]), BULLET_COLOR, _bullet_glow)
+	for p in _projectiles:
+		p.draw_glow(g)
 
 	for p in _particles:
 		var k := p.life / p.max_life
@@ -398,6 +420,10 @@ func _draw_glow() -> void:
 		var k := r.life / r.max_life
 		var radius := r.max_radius * (1.0 - k * k)
 		NeonLine.halo(g, NeonLine.circle_points(r.pos, radius, RING_SEGMENTS), r.color, _ring_glow, k)
+
+	for d in _dropped:
+		var k := d.life / DROP_LIFE
+		d.layer.draw_glow(g, d.hull, k, (1.0 - k) * DROP_DRIFT)
 
 	_player.draw_glow(g)
 

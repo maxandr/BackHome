@@ -5,7 +5,7 @@
 The game is driven by one script, [neon_arena.gd](../scripts/neon_arena.gd), attached to the root `Node2D` of
 [2dScene.tscn](../2dScene.tscn) (the main scene). The scene file holds no gameplay nodes
 ([ADR 0001](Decisions/0001-code-drawn-single-script-arena.md)). The script is split into sections by comment
-headers: constants, data classes, state, setup, `--- Player ---`, `--- Enemies ---`, `--- Bullets & effects ---`,
+headers: constants, data classes, state, setup, `--- Player ---`, `--- Enemies ---`, `--- Projectiles & effects ---`,
 `--- Drawing ---`. Update functions change state only; drawing functions read state only.
 
 Enemy types live in their own scripts under `scripts/`: [dart.gd](../scripts/dart.gd) is the first extracted
@@ -32,8 +32,8 @@ Dependencies point one way: systems never call back into the root script's drawi
   1. advances `_time`;
   2. `_update_player` (`Player.update` always runs so the invulnerability timer decays; aiming and firing only
      while alive), then `_update_spawning` while alive;
-  3. `Dart.update` for every dart, `_update_bullets`;
-  4. `_check_bullet_hits`, `_remove_spent_bullets`, then `_check_player_hits` (skipped unless `can_be_hit()`);
+  3. `Dart.update` for every dart, `_update_projectiles` (each projectile moves and its hits are applied);
+  4. `_remove_spent_projectiles`, then `_check_player_hits` (skipped unless `can_be_hit()`);
   5. `_update_effects`, `_remove_dead_darts` (darts are only marked `dead` during the frame and removed here);
   6. decays screen shake and offsets the root `position` by it, updates the score label;
   7. queues a redraw of `_glow`.
@@ -46,23 +46,61 @@ Dependencies point one way: systems never call back into the root script's drawi
 ## Player
 
 - `Player` ([player.gd](../scripts/player.gd), `class_name`, `RefCounted`) is a data class like `Dart`: it holds
-  `pos`, `lives`, `invuln`, `fire_timer` and the tuning `const`s (`COLOR`, `RADIUS`, `RING_WIDTH`, `SPEED`,
-  `MAX_LIVES`, `INVULN_TIME`, `FIRE_INTERVAL`, ...). It knows nothing about the root script, input, the viewport or
-  enemies: the root passes in the move direction, the bounds and whether there is a target.
-- Contract: `_init(start)`, `update(delta, move_dir, bounds)`, `tick_fire(delta, has_target) -> bool` (true when a
-  shot is due), `muzzle_pos(aim_dir)`, `take_hit() -> bool` (true if it took the last life), `is_alive()`,
-  `can_be_hit()`, `draw_glow(ci)`.
+  `pos`, `lives`, `invuln`, `layers` and the tuning `const`s (`COLOR`, `RADIUS`, `RING_WIDTH`, `SPEED`,
+  `SPEED_PER_LAYER`, `MAX_LIVES`, `INVULN_TIME`, `FIRE_INTERVAL`, ...). It knows nothing about the root script, input,
+  the viewport or enemies: the root passes in the move direction, the bounds and the aim.
+- Contract: `_init(start, gear := [])` (GearLayer presets, innermost first; the emotion lab passes none),
+  `update(delta, move_dir, bounds)`, `fire(delta, aim_dir, has_target, darts) -> Array[Projectile]`, `hit_radius()`,
+  `speed()`, `hull() -> Transform2D`, `shed() -> GearLayer` (null if none), `take_hit() -> GearLayer` (the broken
+  layer, or null when it cost a life), `flash_mood(mood, duration)`, `is_alive()`, `can_be_hit()`, `draw_glow(ci)`.
+- Hull: the gear is bolted to a ship hull whose transform `hull()` combines `pos`, the heading (turns toward the
+  move direction at `TURN_RATE`, keeps it when standing), the bank (follows the turn speed: the hull narrows by
+  `BANK_NARROW` and skews by `BANK_SKEW`), the stretch along the heading at speed (`STRETCH`) and `HULL_SCALE`. The
+  two inner rings do not turn with it.
+- Gear layers: the player starts fully geared and sheds gear. A `GearLayer` ([gear_layer.gd](../scripts/gear_layer.gd))
+  is a ship module that carries a `Weapon` of the preset's `"kind"` (`GearLayer.PRESETS`, innermost first): wings
+  (an arrowhead around the core with an exhaust chevron), outer blades swept along the wings' leading edges, and two
+  star drones on an
+  orbit. A module is data in ship-local px (+x = nose): `strokes` to draw and `muzzles` to fire from. With
+  `orbit_radius` 0 it is drawn in the hull's frame; otherwise `copies` drones circle the ship at `orbit_speed` and
+  spin on their own (`spin`), unaffected by heading and bank. `muzzle_frames(hull)` gives each muzzle's position and
+  firing direction (away along its local position; a muzzle at the center fires along its frame's facing), and
+  `tips()` the muzzle points for the drop burst. `Weapon` ([weapon.gd](../scripts/weapon.gd)) is the base (fire timer, `can_fire`,
+  `fire`); each kind is a subclass with its own projectile ([ADR 0007](Decisions/0007-weapons-and-projectiles-as-classes.md)):
+  - core: `BulletWeapon` ([bullet_weapon.gd](../scripts/bullet_weapon.gd)), plain bullets by pattern (`count`,
+    `spread` (TAU = evenly around the circle), `aimed`, parallel `lanes`); the single aimed shot;
+  - wings: `LaserWeapon` ([laser_weapon.gd](../scripts/laser_weapon.gd)), scissor lasers from the nose: two beams
+    sweep across the aim in opposite directions;
+  - outer blades: `MissileWeapon` ([missile_weapon.gd](../scripts/missile_weapon.gd)), a homing missile from each
+    blade's root and tip that explodes with an area blast;
+  - drones: `ArcWeapon` ([arc_weapon.gd](../scripts/arc_weapon.gd)), chain lightning from each drone through the
+    nearest darts; its `can_fire` needs a dart within `reach` of a drone, so it fires as soon as one comes in range.
+  All weapons fire independently, each on its own timer; a layer fires one volley from every muzzle. A layer that
+  fires recoils and flashes (`GearLayer.kick`, set by `on_fired`): hull modules jump back by `RECOIL`, drones jump
+  out and swell.
+- Trade-off: each layer multiplies the move speed by `SPEED_PER_LAYER`, and the hit radius is the outermost layer's
+  `hit_radius` (`RADIUS` with none). A hit breaks the outermost layer (plus `INVULN_TIME`, no life lost); only with no
+  layers it costs a life. The `shed_layer` action (Q, gamepad LB) drops the outermost layer on purpose. A dropped or
+  broken layer becomes a `DroppedLayer` effect in the root (keeps the hull transform it came off with, drifts
+  `DROP_DRIFT` px away and fades over `DROP_LIFE`, with a burst at its muzzles; a break also shakes the screen).
+- Character: the inner ring is sampled at `CHARACTER_POINTS` with `RingMood` offsets (scaled by `MOOD_SCALE`) through
+  a `MoodBlend`; idle is yellow. The root flashes moods with `flash_mood`: hit -> fear, kill by the player -> joy,
+  shed -> anger; the player returns to idle after the duration.
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
   and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds
   (the viewport in the arena).
 - Auto-fire: the root picks the nearest on-screen dart (`_find_target`) and leads it by the bullet's travel time
-  (`_predict_position`); `tick_fire` decides when to shoot (every `FIRE_INTERVAL`, carrying the remainder so the rate
-  does not depend on the frame rate) and `_fire_bullet` spawns the bullet at `muzzle_pos`.
-- Lives: `MAX_LIVES`. Touching a dart (`Dart.overlaps_circle`) costs a life, kills that dart (no score) and gives
-  `INVULN_TIME` of invulnerability (the ring blinks at `BLINK_RATE`). At zero lives `_game_over()` shows the score.
-- Look: in the arena a ring of neon light only (`draw_glow`, a `NeonLine` halo of a circle of `RADIUS`, style
-  `GLOW`). The emotion lab draws its own solid ring of `RING_WIDTH`.
+  (`BulletWeapon.SPEED`, `_predict_position`); `Player.fire` ticks every weapon (carrying the remainder so the rate
+  does not depend on the frame rate) and returns the projectiles due; `_launch` adds each to `_projectiles`, with one
+  muzzle burst per volley (at the `leader`'s `muzzle_pos()`).
+- Lives: `MAX_LIVES`. Touching a dart (`Dart.overlaps_circle` with `hit_radius()`) kills that dart (no score), gives
+  `INVULN_TIME` of invulnerability (the player blinks at `BLINK_RATE`) and breaks a layer, or costs a life with no
+  layers. At zero lives `_game_over()` shows the score.
+- Look: in the arena only neon light (`draw_glow`): a blue frame ring of `RADIUS` (style `GLOW`), the yellow
+  character ring (`CHARACTER_GLOW`) and the gear modules (`GearLayer.GLOW`, a thin sharp core with a short halo
+  so neighbouring strokes stay apart). The emotion lab draws its own solid
+  ring of `RING_WIDTH`.
 
 ## Emotion lab
 
@@ -170,14 +208,26 @@ An endless flight down a glowing tunnel, [neon_tunnel.tscn](../neon_tunnel.tscn)
   `_on_dart_hit` (score 10, sparks) and `_on_dart_killed` (100 points if killed by the player, shake, burst along
   `outline_points()`, ring). Touching the player kills a dart without score. Collision functions only detect and
   call these event functions.
-- Bullet hits are swept: `hits_segment(prev_pos, pos, BULLET_RADIUS)` tests the segment a bullet travelled this
-  frame, so fast bullets do not tunnel through a dart at a low frame rate.
+- Bullet hits are swept: `hits_segment(prev_pos, pos, BulletWeapon.RADIUS)` tests the segment a bullet travelled this
+  frame, so fast bullets do not tunnel through a dart at a low frame rate. Beams use `hits_segment` too, blasts
+  `overlaps_circle`.
 
-## Bullets and effects
+## Projectiles and effects
 
-- `Bullet`: position, previous position (`prev_pos`, set before each move, used for the swept hit test), velocity,
-  lifetime (`BULLET_LIFE`); removed when expired or off screen by `_remove_spent_bullets`, which runs after the hit
-  check so a bullet still hits on its last frame.
+- `Projectile` ([projectile.gd](../scripts/projectile.gd)) is the base of everything a weapon emits; the root knows
+  only it ([ADR 0007](Decisions/0007-weapons-and-projectiles-as-classes.md)). Contract: `update(delta, darts) ->
+  Array[Projectile.Hit]` (moves or animates and detects hits against live darts; never calls `take_hit`),
+  `is_spent(bounds)`, `muzzle_pos()`, `set_anchor(player_pos)` (only beams follow the player), `draw_glow(ci)`, plus
+  `color` and `leader` (the first projectile of a volley gets the muzzle burst). Static `nearest_dart` is shared by
+  missiles and lightning.
+- Each frame `_update_projectiles` sets the anchor and calls `update`; `_apply_hit` applies every `Hit` (skips a dart
+  that is already dead, `take_hit`, `_on_dart_hit` with the hit's color, `_on_dart_killed`). `_remove_spent_projectiles`
+  runs after, so a projectile that hit on its last frame still counted. `_projectiles` is cleared in `_reset`.
+- `Bullet` (in `BulletWeapon`): flies straight, a swept hit on the first dart, gone when expired or off screen.
+  `Beam` (`LaserWeapon`): a sweeping line that follows the player; a dart is hit at most once per `hit_cooldown`.
+  `Missile` (`MissileWeapon`): flies straight for `ARM_TIME`, then homes on the nearest dart, explodes on contact or
+  after `LIFE` and hits every dart in `BLAST_RADIUS`. `Arc` (`ArcWeapon`): hits its chained darts on its first update,
+  then only flickers (the jagged path is regenerated in `update`, never in `draw_glow`).
 - `Particle` (`_burst`) and `Ring` (`_add_ring`) are pure visuals with a lifetime; particles slow down with drag.
 - Screen shake: `_shake` is raised by hits and deaths, decays every frame and jitters the root node's position.
 - Lists are iterated backwards when elements are removed during the loop.
@@ -190,12 +240,15 @@ Everything is drawn with `CanvasItem` draw calls; there are no sprites (the only
 - The whole arena is neon light: there are no solid shapes, the root has no `_draw`. `_glow`, created by
   `NeonLine.add_glow` (`show_behind_parent`, additive blend, `NeonLine` halos lit by the neon-integral shader in
   HDR, then a full-screen tone mapping layer; [ADR 0005](Decisions/0005-analytic-neon-glow-shader.md)), draws
-  everything through `_draw_glow`: the scrolling grid (`_draw_grid`), darts, bullets (a short segment), particles
-  (a streak along their velocity, dimmed by remaining life), rings (a circle, dimmed by remaining life) and the
-  player last. The HUD CanvasLayer sits above the tone mapping layer.
+  everything through `_draw_glow`: the scrolling grid (`_draw_grid`), darts, projectiles (`p.draw_glow`), particles
+  (a streak along their velocity, dimmed by remaining life), rings (a circle, dimmed by remaining life), dropped
+  gear layers and the player last. The HUD CanvasLayer sits above the tone mapping layer.
 - Each element glows with its own `NeonLine.Style` preset (`brightness`, `core`, `reach`, optional `fade` and `width`), a
-  `const` next to its other tuning: `GRID_GLOW`, `BULLET_GLOW`, `PARTICLE_GLOW`, `RING_GLOW` in the root,
-  `Player.GLOW`, `Dart.OUTLINE_GLOW` / `SPINE_GLOW`.
+  `const` next to its other tuning: `GRID_GLOW`, `PARTICLE_GLOW`, `RING_GLOW` in the root,
+  `Player.GLOW` / `CHARACTER_GLOW`, `GearLayer.GLOW`, `Dart.OUTLINE_GLOW` / `SPINE_GLOW`, and in the weapons
+  `BulletWeapon.GLOW` (style `arena_bullet`), `LaserWeapon.GLOW` / `CORE_GLOW` (`weapon_laser`, `weapon_laser_core`),
+  `MissileWeapon.GLOW` / `BLAST_GLOW` (`weapon_missile`, `weapon_missile_blast`), `ArcWeapon.GLOW` / `CORE_GLOW`
+  (`weapon_arc`, `weapon_arc_core`).
 - Styles come by name from `GlowStyles.style(name, PRESET)` ([glow_styles.gd](../scripts/glow_styles.gd)); values
   saved in `data/glow_styles.cfg` override the const presets. The `GlowTuner` autoload
   ([glow_tuner.gd](../scripts/glow_tuner.gd)) is a drawer on the left (edge tab or F1, action

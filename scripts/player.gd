@@ -1,33 +1,73 @@
 class_name Player
 extends RefCounted
-## Player: a ring that moves, auto-fires on a timer, has lives and blinks while invulnerable.
+## Player: a blue frame ring around a small character ring (it shows moods), gear modules on a ship hull that turns,
+## banks and stretches with movement (each module fires its own kind of weapon, the core fires plain bullets), lives,
+## and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
+## makes the player smaller and faster but weaker.
 ## Plain data class (ADR 0001): it gets its input direction, bounds and target state as arguments
 ## and knows nothing about the root script, the scene tree, the viewport or the enemies.
 
 const COLOR := Color(0.25, 1.0, 1.0)
+const FRAME_COLOR := Color(0.2, 0.35, 1.0)
 
-const RADIUS := 9.0
+const RADIUS := 9.0                # The frame ring; the hit radius with no layers.
 const RING_WIDTH := 2.5            # Solid ring of the emotion lab.
 const RING_SEGMENTS := 32
 const SPEED := 330.0
+const SPEED_PER_LAYER := 0.85      # Move speed factor for each worn layer.
 const MAX_LIVES := 5
 const INVULN_TIME := 1.5
 const BLINK_RATE := 16.0
 const FIRE_INTERVAL := 0.22
 const MUZZLE_OFFSET := 4.0
+# The ship's hull (where gear modules are bolted): turns toward the move direction, banks into turns (narrows and
+# skews) and stretches along its heading while moving.
+const HULL_SCALE := 1.3            # Gear module coordinates to screen px.
+const TURN_RATE := 10.0           # rad/s toward the move direction.
+const BANK_RESPONSE := 10.0        # Per second: how fast the bank follows the turn.
+const BANK_NARROW := 0.35          # Width lost at full bank.
+const BANK_SKEW := 0.3             # Skew at full bank.
+const STRETCH := 0.12              # Extra length (and half that lost in width) at full speed.
+const STRETCH_RESPONSE := 8.0      # Per second: how fast the stretch follows the speed.
+const CORE_WEAPON := {"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
 
-const GLOW := {"brightness": 4.0, "core": 1.5, "reach": 50.0}   # NeonLine.Style preset: the ring is only light.
+# The character: the inner ring whose outline follows a RingMood, scaled down so it never touches the frame.
+const CHARACTER_RADIUS := 5.0
+const CHARACTER_POINTS := 24
+const CHARACTER_IDLE := {"color": Color(1.0, 0.9, 0.3)}
+const MOOD_SCALE := 0.5
+const MOOD_BLEND_TIME := 0.2
+
+const GLOW := {"brightness": 4.0, "core": 1.5, "reach": 50.0}   # NeonLine.Style preset: the frame is only light.
+const CHARACTER_GLOW := {"brightness": 4.0, "core": 1.2, "reach": 24.0}
 
 static var _glow := GlowStyles.style("player", GLOW)
+static var _character_glow := GlowStyles.style("player_character", CHARACTER_GLOW)
+
+## Moods for the root's events; built once and shared.
+static var mood_fear := RingMood.new(RingMood.FEAR)
+static var mood_joy := RingMood.new(RingMood.JOY)
+static var mood_anger := RingMood.new(RingMood.ANGER)
+static var _mood_idle := RingMood.new(CHARACTER_IDLE)
 
 var pos: Vector2
 var lives := MAX_LIVES
 var invuln := INVULN_TIME
-var fire_timer := 0.0
+var layers: Array[GearLayer] = []   ## Innermost first.
+var _core := BulletWeapon.new(CORE_WEAPON)
+var _mood := MoodBlend.new(_mood_idle, MOOD_BLEND_TIME)
+var _mood_timer := 0.0
+var _clock := 0.0
+var _heading := -PI * 0.5   ## Hull nose direction, rad; starts pointing up.
+var _bank := 0.0            ## -1..1, positive while turning clockwise.
+var _stretch := 0.0         ## 0..1, follows the move speed.
 
 
-func _init(start: Vector2) -> void:
+## `gear` is a list of GearLayer presets, innermost first; empty for an ungeared ring.
+func _init(start: Vector2, gear: Array[Dictionary] = []) -> void:
 	pos = start
+	for preset in gear:
+		layers.append(GearLayer.new(preset))
 
 
 func is_alive() -> bool:
@@ -38,43 +78,114 @@ func can_be_hit() -> bool:
 	return is_alive() and invuln <= 0.0
 
 
-## Moves by `move_dir` (length up to 1) and keeps the ring inside `bounds`.
+## Hit radius of the outermost layer, or the frame's with no layers.
+func hit_radius() -> float:
+	return layers.back().hit_radius if not layers.is_empty() else RADIUS
+
+
+## The hull's transform: position, heading, bank (narrow and skewed) and stretch.
+func hull() -> Transform2D:
+	var length := 1.0 + STRETCH * _stretch
+	var width := (1.0 - STRETCH * 0.5 * _stretch) * (1.0 - BANK_NARROW * absf(_bank))
+	return Transform2D(_heading, Vector2(length, width) * HULL_SCALE, _bank * BANK_SKEW, pos)
+
+
+func speed() -> float:
+	return SPEED * pow(SPEED_PER_LAYER, layers.size())
+
+
+## Moves by `move_dir` (length up to 1) and keeps the player inside `bounds`.
 func update(delta: float, move_dir: Vector2, bounds: Rect2) -> void:
 	invuln = maxf(0.0, invuln - delta)
+	_clock += delta
+	for layer in layers:
+		layer.update(delta)
+	_update_mood(delta)
 	if not is_alive():
 		return
-	var margin := Vector2(RADIUS, RADIUS)
-	pos = (pos + move_dir * SPEED * delta).clamp(bounds.position + margin, bounds.end - margin)
+	var margin := Vector2.ONE * hit_radius()
+	pos = (pos + move_dir * speed() * delta).clamp(bounds.position + margin, bounds.end - margin)
+	_update_hull(delta, move_dir)
 
 
-## Advances the fire timer; returns true when a shot should be fired this frame.
-## The remainder carries over, so the fire rate does not depend on the frame rate.
-func tick_fire(delta: float, has_target: bool) -> bool:
-	fire_timer -= delta
-	if not has_target:
-		fire_timer = maxf(fire_timer, 0.0)
-		return false
-	if fire_timer <= 0.0:
-		fire_timer += FIRE_INTERVAL
-		return true
-	return false
+## Turns the nose toward the move direction; the turn speed sets the bank, the move speed the stretch.
+func _update_hull(delta: float, move_dir: Vector2) -> void:
+	var turn := 0.0
+	if move_dir != Vector2.ZERO:
+		var turned := rotate_toward(_heading, move_dir.angle(), TURN_RATE * delta)
+		turn = angle_difference(_heading, turned) / (TURN_RATE * delta)
+		_heading = turned
+	_bank = lerpf(_bank, turn, 1.0 - exp(-BANK_RESPONSE * delta))
+	_stretch = lerpf(_stretch, move_dir.length(), 1.0 - exp(-STRETCH_RESPONSE * delta))
 
 
-func muzzle_pos(aim_dir: Vector2) -> Vector2:
-	return pos + aim_dir * (RADIUS + MUZZLE_OFFSET)
+## Advances every weapon and returns the projectiles due this frame (the core and each layer fire independently;
+## a layer fires one volley from each of its muzzles). `aim_dir` is only used when `has_target` is true; a weapon
+## with a limited reach also needs a dart in reach of one muzzle (`can_fire`). A layer that fires recoils (`on_fired`).
+func fire(delta: float, aim_dir: Vector2, has_target: bool, darts: Array[Dart]) -> Array[Projectile]:
+	var volleys: Array[Projectile] = []
+	if _core.tick(delta, has_target and _core.can_fire(pos, darts)):
+		volleys.append_array(_core.fire(pos, RADIUS + MUZZLE_OFFSET, aim_dir, 0.0, darts))
+	var ship := hull()
+	for layer in layers:
+		var muzzles := layer.muzzle_frames(ship)
+		var ready := muzzles.any(func(m: Transform2D) -> bool: return layer.weapon.can_fire(m.origin, darts))
+		if layer.weapon.tick(delta, has_target and ready):
+			for m in muzzles:
+				volleys.append_array(layer.weapon.fire(m.origin, GearLayer.MUZZLE_OFFSET, aim_dir, m.get_rotation(), darts))
+			layer.on_fired()
+	return volleys
 
 
-## Applies one hit; returns true if this hit took the last life.
-func take_hit() -> bool:
-	lives -= 1
+## Drops the outermost layer and returns it, or null if there is none.
+func shed() -> GearLayer:
+	return layers.pop_back() if not layers.is_empty() else null
+
+
+## Applies one hit and starts the invulnerability. Breaks the outermost layer and returns it; with no layers
+## it costs a life and returns null.
+func take_hit() -> GearLayer:
 	invuln = INVULN_TIME
-	return not is_alive()
+	var broken := shed()
+	if broken == null:
+		lives -= 1
+	return broken
 
 
-## Draws the ring's neon glow; draw it on the glow layer.
+## Shows `mood` on the character for `duration` seconds, then returns to the idle mood.
+func flash_mood(mood: RingMood, duration: float) -> void:
+	_mood.set_mood(mood)
+	_mood_timer = duration
+
+
+func _update_mood(delta: float) -> void:
+	_mood.advance(delta)
+	if _mood_timer > 0.0:
+		_mood_timer -= delta
+		if _mood_timer <= 0.0:
+			_mood.set_mood(_mood_idle)
+
+
+## Draws the neon glow of the frame, the character and the layers; draw it on the glow layer.
 func draw_glow(ci: CanvasItem) -> void:
-	if _visible():
-		NeonLine.halo(ci, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), COLOR, _glow)
+	if not _visible():
+		return
+	NeonLine.halo(ci, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), FRAME_COLOR, _glow)
+	NeonLine.halo(ci, _character_points(), _mood.color(), _character_glow)
+	var ship := hull()
+	for layer in layers:
+		layer.draw_glow(ci, ship)
+
+
+## The character's outline: a ring sampled with the mood's offsets, scaled down for the small ring.
+func _character_points() -> PackedVector2Array:
+	var center := pos + _mood.center_offset(_clock) * MOOD_SCALE
+	var points := PackedVector2Array()
+	for i in CHARACTER_POINTS + 1:
+		var angle := TAU * i / CHARACTER_POINTS
+		var r := CHARACTER_RADIUS + _mood.radius_offset(angle, _clock) * MOOD_SCALE
+		points.append(center + Vector2.from_angle(angle) * r)
+	return points
 
 
 func _visible() -> bool:

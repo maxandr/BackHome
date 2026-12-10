@@ -8,13 +8,13 @@ and source files. Verify details against the code before editing.
 | Task | System documentation | Code entry point |
 |---|---|---|
 | Frame flow, game state, restart | [ADR 0001](Decisions/0001-code-drawn-single-script-arena.md) · [Frame flow](Architecture.md#frame-flow) | [neon_arena.gd](../scripts/neon_arena.gd) `_process`, `_reset` |
-| Player ring: movement, auto-aim, firing, lives, invulnerability, game over | [Player](Architecture.md#player) | [player.gd](../scripts/player.gd) · [neon_arena.gd](../scripts/neon_arena.gd) `_update_player`, `_fire_bullet`, `_find_target`, `_predict_position`, `_check_player_hits`, `_on_player_hit` |
+| Player ring: movement, auto-aim, firing, gear layers (weapons, shedding), lives, invulnerability, game over | [Player](Architecture.md#player) | [player.gd](../scripts/player.gd) · [gear_layer.gd](../scripts/gear_layer.gd) · [weapon.gd](../scripts/weapon.gd) ([ADR 0007](Decisions/0007-weapons-and-projectiles-as-classes.md)) · [neon_arena.gd](../scripts/neon_arena.gd) `_update_player`, `_launch`, `_find_target`, `_predict_position`, `_check_player_hits`, `_on_player_hit` |
 | Neon darts: spawning, difficulty ramp, orbit-and-dive steering, HP, hits, drawing | [Enemies](Architecture.md#enemies) | [dart.gd](../scripts/dart.gd) · [neon_arena.gd](../scripts/neon_arena.gd) `_update_spawning`, `_spawn_dart`, `_on_dart_hit`, `_on_dart_killed` |
 | Emotion lab: separate map, zoomed camera, ring emotions (fear, joy, anger) | [Emotion lab](Architecture.md#emotion-lab) | [emotion_lab.gd](../scripts/emotion_lab.gd) · [ring_mood.gd](../scripts/ring_mood.gd) |
 | Family walk: wordless neon cartoon map (numpad 3), timeline of cues, cartoon characters | [Family walk](Architecture.md#family-walk) | [family_walk.gd](../scripts/family_walk.gd) `_build_cues` · [toon_actor.gd](../scripts/toon_actor.gd) · [mood_blend.gd](../scripts/mood_blend.gd) |
 | Neon tunnel: endless pseudo-3D flight map (numpad 4), grid tunnel, wireframe solids | [Neon tunnel](Architecture.md#neon-tunnel) | [neon_tunnel.gd](../scripts/neon_tunnel.gd) `_project`, `SOLIDS` |
 | Switching maps (numpad 1–4) | [ADR 0004](Decisions/0004-map-switcher-autoload.md) · [Maps](Architecture.md#maps) | [map_switcher.gd](../scripts/map_switcher.gd) `MAPS` |
-| Bullets, particles, rings, screen shake | [Effects](Architecture.md#bullets-and-effects) | [neon_arena.gd](../scripts/neon_arena.gd) `_update_bullets`, `_burst`, `_add_ring` |
+| Projectiles (bullets, lasers, missiles, lightning), particles, rings, screen shake | [Projectiles and effects](Architecture.md#projectiles-and-effects) | [projectile.gd](../scripts/projectile.gd) · [bullet_weapon.gd](../scripts/bullet_weapon.gd) · [laser_weapon.gd](../scripts/laser_weapon.gd) · [missile_weapon.gd](../scripts/missile_weapon.gd) · [arc_weapon.gd](../scripts/arc_weapon.gd) · [neon_arena.gd](../scripts/neon_arena.gd) `_update_projectiles`, `_apply_hit`, `_burst`, `_add_ring` |
 | Rendering: background grid, additive glow, HUD | [Rendering](Architecture.md#rendering) · [HUD](Architecture.md#hud) | [neon_arena.gd](../scripts/neon_arena.gd) `_draw_glow`, `_draw_grid`, `_build_hud`; glow presets `*_GLOW` |
 | In-game glow tuner (F1): live glow sliders, Save | [ADR 0006](Decisions/0006-in-game-glow-tuner.md) · [Rendering](Architecture.md#rendering) | [glow_tuner.gd](../scripts/glow_tuner.gd) · [glow_styles.gd](../scripts/glow_styles.gd) |
 | Input bindings | [ADR 0002](Decisions/0002-input-map-actions.md) | [project.godot](../project.godot) `[input]` · [input_actions.gd](../scripts/input_actions.gd) |
@@ -41,3 +41,4 @@ Run the [documentation check](Development.md#documentation-check) after changes:
 - [0004. Map switching through an autoload](Decisions/0004-map-switcher-autoload.md)
 - [0005. Analytic neon glow in a shader](Decisions/0005-analytic-neon-glow-shader.md)
 - [0006. In-game glow tuner with saved overrides](Decisions/0006-in-game-glow-tuner.md)
+- [0007. Weapons and projectiles as classes](Decisions/0007-weapons-and-projectiles-as-classes.md)
