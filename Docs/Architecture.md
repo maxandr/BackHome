@@ -44,7 +44,7 @@ Dependencies point one way: systems never call back into the root script's drawi
   3. `Dart.update` for every dart, `_update_projectiles` (each projectile moves and its hits are applied);
   4. `_remove_spent_projectiles`, then `_check_player_hits` (skipped unless `can_be_hit()`);
   5. `_update_effects`, `_remove_dead_darts` (darts are only marked `dead` during the frame and removed here);
-  6. decays screen shake and offsets the root `position` by it, updates the score label;
+  6. updates the score label (the `FollowCamera` decays its shake in its own `_process`);
   7. queues a redraw of `_glow`.
 - Game state is held in `_`-prefixed members of the root script. `_reset()` re-initialises all of it; a restart
   is `_reset()` and nothing else, so every new piece of state must be reset there.
@@ -59,7 +59,7 @@ Dependencies point one way: systems never call back into the root script's drawi
   `SPEED_PER_LAYER`, `MAX_LIVES`, `INVULN_TIME`, `FIRE_INTERVAL`, ...). It knows nothing about the root script, input,
   the viewport or enemies: the root passes in the move direction, the bounds and the aim.
 - Contract: `_init(start, gear := [])` (GearLayer presets, innermost first; the emotion lab passes none),
-  `update(delta, move_dir, bounds)`, `fire(delta, aim_dir, has_target, darts) -> Array[Projectile]`, `hit_radius()`,
+  `update(delta, move_dir, bounds := Rect2())` (empty bounds: unbounded), `fire(delta, aim_dir, has_target, darts) -> Array[Projectile]`, `hit_radius()`,
   `speed()`, `pose() -> ShipPose`, `shed() -> GearLayer` (null if none), `take_hit() -> GearLayer` (the broken
   layer, or null when it cost a life), `flash_mood(mood, duration)`, `is_alive()`, `can_be_hit()`, `draw_glow(ci)`.
 - Hull: the ship is a pseudo-3D neon wireframe (`ShipHull`, [ship_hull.gd](../scripts/ship_hull.gd), strokes in
@@ -104,9 +104,11 @@ Dependencies point one way: systems never call back into the root script's drawi
   shed -> anger; the player returns to idle after the duration.
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
-  and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds
-  (in the arena the visible part of the world, `_view_rect()`: the viewport seen through the canvas transform, so
-  it follows the debug zoom; the arena has no fixed size).
+  and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds if
+  they have an area (the emotion lab passes its `MAP_SIZE`). The arena passes none: it has no fixed size or walls,
+  and a `FollowCamera` ([follow_camera.gd](../scripts/follow_camera.gd)) follows the player; spawning, targeting,
+  projectiles and the grid use the visible part of the world, `_view_rect()` (the viewport seen through the canvas
+  transform, so it follows the camera and the debug zoom).
 - Auto-fire: the root picks the nearest on-screen dart (`_find_target`) and leads it by the bullet's travel time
   (`BulletWeapon.SPEED`, `_predict_position`); `Player.fire` ticks every weapon (carrying the remainder so the rate
   does not depend on the frame rate) and returns the projectiles due; `_launch` adds each to `_projectiles`, with one
@@ -124,7 +126,7 @@ Dependencies point one way: systems never call back into the root script's drawi
 A separate scene, [emotion_lab.tscn](../emotion_lab.tscn) with [emotion_lab.gd](../scripts/emotion_lab.gd), not the
 main scene: only the player ring on a plain background, no enemies, HUD or decorations.
 
-- The ring is a `Player` (movement only, bounded by `MAP_SIZE`); a `Camera2D` with `CAMERA_ZOOM` follows it. The
+- The ring is a `Player` (movement only, bounded by `MAP_SIZE`); a `FollowCamera` with `CAMERA_ZOOM` follows it. The
   ring is zoomed in by the camera, never scaled: it keeps `Player.RADIUS` and `Player.RING_WIDTH`.
 - Emotions are `RingMood` presets ([ring_mood.gd](../scripts/ring_mood.gd)): `NEUTRAL` (the plain ring in
   `Player.COLOR`, no motion), `FEAR` (pale blue, shrunk, uneven fine shiver on high harmonics, flinches and shake, no
@@ -261,7 +263,9 @@ it; each bobs and sways with flickering exhaust. No gameplay, camera node or inp
   after `LIFE` and hits every dart in `BLAST_RADIUS`. `Arc` (`ArcWeapon`): hits its chained darts on its first update,
   then only flickers (the jagged path is regenerated in `update`, never in `draw_glow`).
 - `Particle` (`_burst`) and `Ring` (`_add_ring`) are pure visuals with a lifetime; particles slow down with drag.
-- Screen shake: `_shake` is raised by hits and deaths, decays every frame and jitters the root node's position.
+- Screen shake: hits and deaths call `FollowCamera.shake(amount)` (`SHAKE_*` in the root; a weaker shake never cuts
+  a stronger one short); the camera decays it by `SHAKE_DECAY` per second and jitters its `offset`, so the HUD and the
+  followed position stay put.
 - Lists are iterated backwards when elements are removed during the loop.
 
 ## Rendering

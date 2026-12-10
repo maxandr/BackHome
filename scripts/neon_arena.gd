@@ -29,7 +29,6 @@ const KILL_SCORE := 100
 const SHAKE_PLAYER_HIT := 14.0
 const SHAKE_GAME_OVER := 20.0
 const SHAKE_KILL := 8.0
-const SHAKE_DECAY := 30.0
 
 const HIT_BURST_COUNT := 6
 const HIT_BURST_SPEED := 260.0
@@ -95,6 +94,7 @@ class Ring:
 
 
 var _glow: Node2D
+var _camera: FollowCamera
 var _grid_glow := GlowStyles.style("arena_grid", GRID_GLOW)
 var _particle_glow := GlowStyles.style("arena_particle", PARTICLE_GLOW)
 var _ring_glow := GlowStyles.style("arena_explosion_ring", RING_GLOW)
@@ -111,7 +111,6 @@ var _player: Player
 var _score := 0
 var _time := 0.0
 var _spawn_timer := SPAWN_FIRST_DELAY
-var _shake := 0.0
 
 
 func _ready() -> void:
@@ -121,6 +120,9 @@ func _ready() -> void:
 	_glow = NeonLine.add_glow(self, _draw_glow)
 
 	_build_hud()
+	# Follows the player, so the arena has no walls; it also carries the screen shake.
+	_camera = FollowCamera.new(_view_rect().get_center())
+	add_child(_camera)
 	_reset()
 
 
@@ -161,8 +163,8 @@ func _reset() -> void:
 	_score = 0
 	_time = 0.0
 	_spawn_timer = SPAWN_FIRST_DELAY
-	_shake = 0.0
 	_center_label.text = ""
+	_camera.snap_to(_player.pos)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -190,8 +192,6 @@ func _process(delta: float) -> void:
 	_update_effects(delta)
 	_remove_dead_darts()
 
-	_shake = maxf(0.0, _shake - delta * SHAKE_DECAY)
-	position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake
 
 	_score_label.text = "SCORE  %d      LIVES  %d      GEAR  %d" % [_score, _player.lives, _player.layers.size()]
 	_glow.queue_redraw()
@@ -200,9 +200,10 @@ func _process(delta: float) -> void:
 # --- Player ---------------------------------------------------------------
 
 func _update_player(delta: float) -> void:
-	_player.update(delta, InputActions.move_vector(), _view_rect())
+	_player.update(delta, InputActions.move_vector())
 	if not _player.is_alive():
 		return
+	_camera.follow(_player.pos)
 	var target := _find_target()
 	var aim_dir := Vector2.ZERO
 	if target != null:
@@ -251,7 +252,7 @@ func _check_player_hits() -> void:
 
 
 func _on_player_hit() -> void:
-	_shake = SHAKE_PLAYER_HIT
+	_camera.shake(SHAKE_PLAYER_HIT)
 	_burst(_player.pos, Player.COLOR, PLAYER_HIT_BURST_COUNT, PLAYER_HIT_BURST_SPEED, PLAYER_HIT_BURST_SIZE)
 	var broken := _player.take_hit()
 	_player.flash_mood(Player.mood_fear, MOOD_FEAR_TIME)
@@ -271,13 +272,13 @@ func _on_layer_dropped(layer: GearLayer, broken: bool) -> void:
 	for p in layer.tips(d.pose):
 		_burst(p, layer.color, DROP_BURST_PER_TIP, DROP_BURST_SPEED, DROP_BURST_SIZE)
 	if broken:
-		_shake = SHAKE_PLAYER_HIT
+		_camera.shake(SHAKE_PLAYER_HIT)
 	else:
 		_player.flash_mood(Player.mood_anger, MOOD_ANGER_TIME)
 
 
 func _game_over() -> void:
-	_shake = SHAKE_GAME_OVER
+	_camera.shake(SHAKE_GAME_OVER)
 	_burst(_player.pos, Player.COLOR, 60, 520.0, 3.5)
 	_burst(_player.pos, Color.WHITE, 20, 300.0, 2.5)
 	_add_ring(_player.pos, Player.COLOR, 160.0, 0.8)
@@ -318,7 +319,7 @@ func _on_dart_killed(d: Dart, by_player: bool) -> void:
 	if by_player:
 		_score += KILL_SCORE
 		_player.flash_mood(Player.mood_joy, MOOD_JOY_TIME)
-	_shake = maxf(_shake, SHAKE_KILL)
+	_camera.shake(SHAKE_KILL)
 	for p in d.outline_points():
 		_burst(p, Dart.COLOR, KILL_BURST_COUNT, KILL_BURST_SPEED, KILL_BURST_SIZE)
 	_burst(d.pos, Color.WHITE, KILL_FLASH_COUNT, KILL_FLASH_SPEED, KILL_FLASH_SIZE)

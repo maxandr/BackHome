@@ -6,13 +6,12 @@ extends Node2D
 
 const MAP_SIZE := Vector2(1600.0, 1000.0)
 const CAMERA_ZOOM := 3.5
-const CAMERA_SMOOTHING := 6.0
 const BG_COLOR := Color(0.015, 0.01, 0.035)
 
 const RING_POINTS := 128
 const MOOD_BLEND_TIME := 0.35
 
-var _camera: Camera2D
+var _camera: FollowCamera
 var _player: Player
 var _moods: Dictionary[StringName, RingMood] = {}
 var _mood: MoodBlend
@@ -42,18 +41,9 @@ func _ready() -> void:
 		_ring_dirs[i] = Vector2.from_angle(TAU * i / RING_POINTS)
 
 	_player = Player.new(MAP_SIZE * 0.5)
-	_build_camera()
-	_update_ring()
-
-
-func _build_camera() -> void:
-	_camera = Camera2D.new()
-	_camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
-	_camera.position_smoothing_enabled = true
-	_camera.position_smoothing_speed = CAMERA_SMOOTHING
-	_camera.position = _player.pos
+	_camera = FollowCamera.new(_player.pos, CAMERA_ZOOM)
 	add_child(_camera)
-	_camera.make_current()
+	_update_ring()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -67,7 +57,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_player.update(delta, InputActions.move_vector(), Rect2(Vector2.ZERO, MAP_SIZE))
-	_camera.position = _player.pos
+	_camera.follow(_player.pos)
 	_mood.advance(delta)
 	_update_ring()
 	queue_redraw()

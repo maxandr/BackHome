@@ -13,7 +13,7 @@ const FRAME_COLOR := Color(0.2, 0.35, 1.0)
 const RADIUS := 9.0                # The frame ring; the hit radius with no layers.
 const RING_WIDTH := 2.5            # Solid ring of the emotion lab.
 const RING_SEGMENTS := 32
-const SPEED := 330.0
+const SPEED := 450.0
 const SPEED_PER_LAYER := 0.85      # Move speed factor for each worn layer.
 const MAX_LIVES := 5
 const INVULN_TIME := 1.5
@@ -93,8 +93,9 @@ func speed() -> float:
 	return SPEED * pow(SPEED_PER_LAYER, layers.size())
 
 
-## Moves by `move_dir` (length up to 1) and keeps the player inside `bounds`.
-func update(delta: float, move_dir: Vector2, bounds: Rect2) -> void:
+## Moves by `move_dir` (length up to 1) and keeps the player inside `bounds`; an empty `bounds` (no area) leaves
+## the movement unbounded.
+func update(delta: float, move_dir: Vector2, bounds := Rect2()) -> void:
 	invuln = maxf(0.0, invuln - delta)
 	_clock += delta
 	for layer in layers:
@@ -102,8 +103,10 @@ func update(delta: float, move_dir: Vector2, bounds: Rect2) -> void:
 	_update_mood(delta)
 	if not is_alive():
 		return
-	var margin := Vector2.ONE * hit_radius()
-	pos = (pos + move_dir * speed() * delta).clamp(bounds.position + margin, bounds.end - margin)
+	pos += move_dir * speed() * delta
+	if bounds.has_area():
+		var margin := Vector2.ONE * hit_radius()
+		pos = pos.clamp(bounds.position + margin, bounds.end - margin)
 	_update_hull(delta, move_dir)
 
 

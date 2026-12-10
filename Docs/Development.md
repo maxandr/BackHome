@@ -28,7 +28,8 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
 ## Verification
 
 - After every code change run the headless load check above; it must print no `SCRIPT ERROR` / parse errors.
-- Gameplay check (F5): the player ring moves with WASD / arrows (and a gamepad, if connected) and stays on screen; it
+- Gameplay check (F5): the player ring moves with WASD / arrows (and a gamepad, if connected) with no walls: the camera follows it
+  and the grid scrolls past; it
   auto-fires at the nearest dart; a hit dart flashes, three hits kill it with a burst, ring and shake;
   touching a dart breaks the outermost gear layer (a life only with no layers) and the player blinks; Q / LB sheds a layer; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
@@ -52,7 +53,7 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
 - Debug controls check: on any map the top-right readout shows speed, zoom and FPS; the mouse wheel speeds the game up
   and slows it down, a wheel click sets speed 1; Shift + wheel zooms in and out about the screen center (HUD stays put),
   Shift + wheel click sets zoom 1. In the arena, zoomed out, the grid still fills the screen, darts still appear
-  beyond the screen edge and the ring can move over the whole visible area.
+  beyond the screen edge and the camera keeps following the ring.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
 
 ## Documentation check
