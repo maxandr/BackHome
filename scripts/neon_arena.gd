@@ -11,6 +11,7 @@ const GRID_SCROLL_SPEED := 12.0
 const PARTICLE_STREAK_TIME := 0.03   # A particle glows as a streak of its last this many seconds of flight...
 const PARTICLE_STREAK_MIN := 1.0     # ...but at least its size times this long.
 const RING_SEGMENTS := 48
+const CAMERA_ZOOM := 0.5             # The arena's base view: zoomed out to see more around the ship.
 
 # --- Neon glow of each element (NeonLine.Style presets: brightness, core px, reach px, optional fade) ---
 # Everything in the arena is only light on the glow layer; the player and darts keep their presets in their scripts.
@@ -121,7 +122,7 @@ func _ready() -> void:
 
 	_build_hud()
 	# Follows the player, so the arena has no walls; it also carries the screen shake.
-	_camera = FollowCamera.new(_view_rect().get_center())
+	_camera = FollowCamera.new(_view_rect().get_center(), CAMERA_ZOOM)
 	add_child(_camera)
 	_reset()
 
