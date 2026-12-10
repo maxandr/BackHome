@@ -24,6 +24,14 @@ Dependencies point one way: systems never call back into the root script's drawi
   (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk, numpad 4 — neon tunnel) with `change_scene_to_file`; a switch reloads the map from scratch
   ([ADR 0004](Decisions/0004-map-switcher-autoload.md)). A new map is an entry in `MAPS` plus an Input Map action.
 - The `GlowTuner` autoload is on every map: a drawer for the neon glow values ([Rendering](#rendering)).
+- The `DebugControls` autoload ([debug_controls.gd](../scripts/debug_controls.gd), CanvasLayer 100) is on every map:
+  the mouse wheel steps the game speed (`Engine.time_scale`, 0.05–8, actions `time_scale_up` / `time_scale_down`,
+  wheel click `time_scale_reset` sets 1); Shift + wheel zooms the view about the screen center (`zoom_in` /
+  `zoom_out`, Shift + wheel click `zoom_reset`). Actions are matched exactly, so Shift separates the two. The zoom is
+  wrapped around the viewport's `canvas_transform` after the map and its camera set it (`process_priority` 1000), so
+  maps need no code for it; CanvasLayer HUDs are not zoomed. Speed and zoom persist across map switches. A readout
+  at the top right shows speed, zoom and FPS, highlighted while either is not 1. Tweens that must not slow down
+  (the glow tuner's slide) use `set_ignore_time_scale()`.
 
 ## Frame flow
 
@@ -89,7 +97,8 @@ Dependencies point one way: systems never call back into the root script's drawi
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
   and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds
-  (the viewport in the arena).
+  (in the arena the visible part of the world, `_view_rect()`: the viewport seen through the canvas transform, so
+  it follows the debug zoom; the arena has no fixed size).
 - Auto-fire: the root picks the nearest on-screen dart (`_find_target`) and leads it by the bullet's travel time
   (`BulletWeapon.SPEED`, `_predict_position`); `Player.fire` ticks every weapon (carrying the remainder so the rate
   does not depend on the frame rate) and returns the projectiles due; `_launch` adds each to `_projectiles`, with one
@@ -200,7 +209,8 @@ An endless flight down a glowing tunnel, [neon_tunnel.tscn](../neon_tunnel.tscn)
   has the same rigid shape) and drawn with `draw_set_transform(pos, heading)`; the spine (`SPINE_GLOW`) whitens
   with the hit flash.
 - Spawning (`_update_spawning`, `_spawn_dart`; `SPAWN_*` consts): the cap grows from 3 by one every 15 s up to 10;
-  the interval shrinks from 2.4 s to 0.7 s. Darts enter from a random screen edge heading to the centre; the speed
+  the interval shrinks from 2.4 s to 0.7 s. Darts enter `SPAWN_MARGIN` outside a random edge of the visible area
+  (`_view_rect()`, whatever the zoom) heading to its centre; targeting and projectile bounds use the same rect; the speed
   bonus grows with `_time`.
 - Steering (`Dart.update`): the heading turns at `turn_rate` toward a point orbiting the player; the orbit radius
   pulses (`DIVE_*`), so darts periodically dive in.
@@ -240,7 +250,7 @@ Everything is drawn with `CanvasItem` draw calls; there are no sprites (the only
 - The whole arena is neon light: there are no solid shapes, the root has no `_draw`. `_glow`, created by
   `NeonLine.add_glow` (`show_behind_parent`, additive blend, `NeonLine` halos lit by the neon-integral shader in
   HDR, then a full-screen tone mapping layer; [ADR 0005](Decisions/0005-analytic-neon-glow-shader.md)), draws
-  everything through `_draw_glow`: the scrolling grid (`_draw_grid`), darts, projectiles (`p.draw_glow`), particles
+  everything through `_draw_glow`: the scrolling grid (`_draw_grid`, endless: it fills the visible area at any zoom), darts, projectiles (`p.draw_glow`), particles
   (a streak along their velocity, dimmed by remaining life), rings (a circle, dimmed by remaining life), dropped
   gear layers and the player last. The HUD CanvasLayer sits above the tone mapping layer.
 - Each element glows with its own `NeonLine.Style` preset (`brightness`, `core`, `reach`, optional `fade` and `width`), a

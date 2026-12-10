@@ -47,6 +47,10 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
   --fixed-fps 10 --quit-after 290`.
 - Glow tuner check: F1 or the tab at the left edge slides the panel in and out on any map; sliders change the glow
   at once (including `width`); Reset brings back the values of the last save; Save writes `data/glow_styles.cfg`, and the values are back after restarting the game.
+- Debug controls check: on any map the top-right readout shows speed, zoom and FPS; the mouse wheel speeds the game up
+  and slows it down, a wheel click sets speed 1; Shift + wheel zooms in and out about the screen center (HUD stays put),
+  Shift + wheel click sets zoom 1. In the arena, zoomed out, the grid still fills the screen, darts still appear
+  beyond the screen edge and the ring can move over the whole visible area.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
 
 ## Documentation check

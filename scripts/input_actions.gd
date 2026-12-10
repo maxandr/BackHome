@@ -18,6 +18,12 @@ const MAP_2 := &"map_2"
 const MAP_3 := &"map_3"
 const MAP_4 := &"map_4"
 const TOGGLE_GLOW_TUNER := &"toggle_glow_tuner"
+const TIME_SCALE_UP := &"time_scale_up"
+const TIME_SCALE_DOWN := &"time_scale_down"
+const TIME_SCALE_RESET := &"time_scale_reset"
+const ZOOM_IN := &"zoom_in"
+const ZOOM_OUT := &"zoom_out"
+const ZOOM_RESET := &"zoom_reset"
 
 
 ## Length is capped at 1, so diagonals are not faster; analog sticks give partial speed.

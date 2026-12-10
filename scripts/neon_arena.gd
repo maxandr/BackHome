@@ -156,7 +156,7 @@ func _reset() -> void:
 	_particles.clear()
 	_rings.clear()
 	_dropped.clear()
-	_player = Player.new(get_viewport_rect().size * 0.5, GearLayer.PRESETS)
+	_player = Player.new(_view_rect().get_center(), GearLayer.PRESETS)
 	_score = 0
 	_time = 0.0
 	_spawn_timer = SPAWN_FIRST_DELAY
@@ -199,7 +199,7 @@ func _process(delta: float) -> void:
 # --- Player ---------------------------------------------------------------
 
 func _update_player(delta: float) -> void:
-	_player.update(delta, InputActions.move_vector(), get_viewport_rect())
+	_player.update(delta, InputActions.move_vector(), _view_rect())
 	if not _player.is_alive():
 		return
 	var target := _find_target()
@@ -218,7 +218,7 @@ func _launch(p: Projectile) -> void:
 
 
 func _find_target() -> Dart:
-	var screen := get_viewport_rect().grow(-TARGET_SCREEN_INSET)
+	var screen := _view_rect().grow(-TARGET_SCREEN_INSET)
 	var best: Dart = null
 	var best_dist := INF
 	for d in _darts:
@@ -293,15 +293,16 @@ func _update_spawning(delta: float) -> void:
 		_spawn_timer = maxf(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_START - _time * SPAWN_INTERVAL_DECAY)
 
 
+## Spawns just outside the visible area, whatever the zoom, heading for its center.
 func _spawn_dart() -> void:
-	var size := get_viewport_rect().size
+	var view := _view_rect().grow(SPAWN_MARGIN)
 	var start: Vector2
 	match randi() % 4:
-		0: start = Vector2(randf() * size.x, -SPAWN_MARGIN)
-		1: start = Vector2(randf() * size.x, size.y + SPAWN_MARGIN)
-		2: start = Vector2(-SPAWN_MARGIN, randf() * size.y)
-		_: start = Vector2(size.x + SPAWN_MARGIN, randf() * size.y)
-	var heading := (size * 0.5 - start).angle()
+		0: start = Vector2(randf_range(view.position.x, view.end.x), view.position.y)
+		1: start = Vector2(randf_range(view.position.x, view.end.x), view.end.y)
+		2: start = Vector2(view.position.x, randf_range(view.position.y, view.end.y))
+		_: start = Vector2(view.end.x, randf_range(view.position.y, view.end.y))
+	var heading := (view.get_center() - start).angle()
 	var speed_bonus := minf(_time * SPAWN_SPEED_BONUS_RATE, SPAWN_SPEED_BONUS_MAX)
 	_darts.append(Dart.new(start, heading, speed_bonus))
 
@@ -350,7 +351,7 @@ func _apply_hit(hit: Projectile.Hit) -> void:
 
 # Runs after the update, so a projectile that hit a dart on its last frame still counted.
 func _remove_spent_projectiles() -> void:
-	var bounds := get_viewport_rect()
+	var bounds := _view_rect()
 	for i in range(_projectiles.size() - 1, -1, -1):
 		if _projectiles[i].is_spent(bounds):
 			_projectiles.remove_at(i)
@@ -428,17 +429,23 @@ func _draw_glow() -> void:
 	_player.draw_glow(g)
 
 
-## A dim scrolling neon grid behind everything.
+## A dim scrolling neon grid behind everything, endless: it fills whatever part of the world is visible.
 func _draw_grid(ci: CanvasItem) -> void:
-	var size := get_viewport_rect().size
+	var view := _view_rect().grow(GRID_STEP)
 	var shift := fmod(_time * GRID_SCROLL_SPEED, GRID_STEP)
-	var x := -GRID_STEP + shift
-	while x < size.x + GRID_STEP:
-		NeonLine.halo(ci, PackedVector2Array([Vector2(x, -GRID_STEP), Vector2(x, size.y + GRID_STEP)]),
+	var x := floorf((view.position.x - shift) / GRID_STEP) * GRID_STEP + shift
+	while x < view.end.x:
+		NeonLine.halo(ci, PackedVector2Array([Vector2(x, view.position.y), Vector2(x, view.end.y)]),
 			GRID_COLOR, _grid_glow)
 		x += GRID_STEP
-	var y := -GRID_STEP + shift
-	while y < size.y + GRID_STEP:
-		NeonLine.halo(ci, PackedVector2Array([Vector2(-GRID_STEP, y), Vector2(size.x + GRID_STEP, y)]),
+	var y := floorf((view.position.y - shift) / GRID_STEP) * GRID_STEP + shift
+	while y < view.end.y:
+		NeonLine.halo(ci, PackedVector2Array([Vector2(view.position.x, y), Vector2(view.end.x, y)]),
 			GRID_COLOR, _grid_glow)
 		y += GRID_STEP
+
+
+## The part of the world on screen: the viewport rect seen through the canvas transform (camera, debug zoom).
+## The arena has no fixed size; the player, spawning, targeting, projectiles and the grid all use this.
+func _view_rect() -> Rect2:
+	return get_canvas_transform().affine_inverse() * get_viewport_rect()

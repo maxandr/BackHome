@@ -55,7 +55,7 @@ func _toggle() -> void:
 		_rebuild_rows()
 	if _tween != null:
 		_tween.kill()
-	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_ignore_time_scale()
 	_tween.tween_property(_drawer, "position:x", 0.0 if _open else -PANEL_WIDTH, SLIDE_TIME)
 
 

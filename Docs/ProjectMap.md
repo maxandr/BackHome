@@ -17,6 +17,7 @@ and source files. Verify details against the code before editing.
 | Projectiles (bullets, lasers, missiles, lightning), particles, rings, screen shake | [Projectiles and effects](Architecture.md#projectiles-and-effects) | [projectile.gd](../scripts/projectile.gd) · [bullet_weapon.gd](../scripts/bullet_weapon.gd) · [laser_weapon.gd](../scripts/laser_weapon.gd) · [missile_weapon.gd](../scripts/missile_weapon.gd) · [arc_weapon.gd](../scripts/arc_weapon.gd) · [neon_arena.gd](../scripts/neon_arena.gd) `_update_projectiles`, `_apply_hit`, `_burst`, `_add_ring` |
 | Rendering: background grid, additive glow, HUD | [Rendering](Architecture.md#rendering) · [HUD](Architecture.md#hud) | [neon_arena.gd](../scripts/neon_arena.gd) `_draw_glow`, `_draw_grid`, `_build_hud`; glow presets `*_GLOW` |
 | In-game glow tuner (F1): live glow sliders, Save | [ADR 0006](Decisions/0006-in-game-glow-tuner.md) · [Rendering](Architecture.md#rendering) | [glow_tuner.gd](../scripts/glow_tuner.gd) · [glow_styles.gd](../scripts/glow_styles.gd) |
+| Debug speed (wheel) and zoom (Shift + wheel), top-right readout | [Maps](Architecture.md#maps) | [debug_controls.gd](../scripts/debug_controls.gd) |
 | Input bindings | [ADR 0002](Decisions/0002-input-map-actions.md) | [project.godot](../project.godot) `[input]` · [input_actions.gd](../scripts/input_actions.gd) |
 | Running, verification, documentation check | [Development](Development.md) | [verify_project_docs.gd](../tools/verify_project_docs.gd) |
 
