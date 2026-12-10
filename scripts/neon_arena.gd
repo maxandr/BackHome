@@ -49,7 +49,8 @@ const PLAYER_HIT_BURST_COUNT := 24
 const PLAYER_HIT_BURST_SPEED := 380.0
 const PLAYER_HIT_BURST_SIZE := 3.0
 
-const DROP_LIFE := 0.6                # A dropped layer drifts away from the ship and fades over this time.
+const START_GEAR := 1                # GearLayer.PRESETS the player starts with, innermost first (1 = wings only).
+const DROP_LIFE := 0.6               # A dropped layer drifts away from the ship and fades over this time.
 const DROP_DRIFT := 40.0              # Px it has drifted at the end of its life (hull parts backward, drones outward).
 const DROP_BURST_PER_TIP := 3
 const DROP_BURST_SPEED := 200.0
@@ -72,7 +73,7 @@ const SPAWN_SPEED_BONUS_MAX := 60.0
 
 class DroppedLayer:
 	var layer: GearLayer
-	var hull: Transform2D   ## The ship's hull when the layer came off; the layer drifts outward from it.
+	var pose: ShipPose   ## The ship's pose when the layer came off; the layer drifts outward from it.
 	var life: float
 
 
@@ -156,7 +157,7 @@ func _reset() -> void:
 	_particles.clear()
 	_rings.clear()
 	_dropped.clear()
-	_player = Player.new(_view_rect().get_center(), GearLayer.PRESETS)
+	_player = Player.new(_view_rect().get_center(), GearLayer.PRESETS.slice(0, START_GEAR))
 	_score = 0
 	_time = 0.0
 	_spawn_timer = SPAWN_FIRST_DELAY
@@ -264,10 +265,10 @@ func _on_player_hit() -> void:
 func _on_layer_dropped(layer: GearLayer, broken: bool) -> void:
 	var d := DroppedLayer.new()
 	d.layer = layer
-	d.hull = _player.hull()
+	d.pose = _player.pose()
 	d.life = DROP_LIFE
 	_dropped.append(d)
-	for p in layer.tips(d.hull):
+	for p in layer.tips(d.pose):
 		_burst(p, layer.color, DROP_BURST_PER_TIP, DROP_BURST_SPEED, DROP_BURST_SIZE)
 	if broken:
 		_shake = SHAKE_PLAYER_HIT
@@ -424,7 +425,7 @@ func _draw_glow() -> void:
 
 	for d in _dropped:
 		var k := d.life / DROP_LIFE
-		d.layer.draw_glow(g, d.hull, k, (1.0 - k) * DROP_DRIFT)
+		d.layer.draw_glow(g, d.pose, k, (1.0 - k) * DROP_DRIFT)
 
 	_player.draw_glow(g)
 

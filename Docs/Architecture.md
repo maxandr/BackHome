@@ -18,10 +18,11 @@ Dependencies point one way: systems never call back into the root script's drawi
 
 - Maps: the arena ([2dScene.tscn](../2dScene.tscn), main scene), the [emotion lab](#emotion-lab)
   ([emotion_lab.tscn](../emotion_lab.tscn)), the [family walk](#family-walk) cartoon
-  ([family_walk.tscn](../family_walk.tscn)) and the [neon tunnel](#neon-tunnel) ([neon_tunnel.tscn](../neon_tunnel.tscn)).
+  ([family_walk.tscn](../family_walk.tscn)), the [neon tunnel](#neon-tunnel) ([neon_tunnel.tscn](../neon_tunnel.tscn)) and the
+  [ship gallery](#ship-gallery) ([ship_gallery.tscn](../ship_gallery.tscn)).
   Each is a scene with one root script that builds everything itself.
 - The `MapSwitcher` autoload ([map_switcher.gd](../scripts/map_switcher.gd)) switches maps on the `map_*` actions
-  (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk, numpad 4 — neon tunnel) with `change_scene_to_file`; a switch reloads the map from scratch
+  (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk, numpad 4 — neon tunnel, numpad 5 — ship gallery) with `change_scene_to_file`; a switch reloads the map from scratch
   ([ADR 0004](Decisions/0004-map-switcher-autoload.md)). A new map is an entry in `MAPS` plus an Input Map action.
 - The `GlowTuner` autoload is on every map: a drawer for the neon glow values ([Rendering](#rendering)).
 - The `DebugControls` autoload ([debug_controls.gd](../scripts/debug_controls.gd), CanvasLayer 100) is on every map:
@@ -59,19 +60,26 @@ Dependencies point one way: systems never call back into the root script's drawi
   the viewport or enemies: the root passes in the move direction, the bounds and the aim.
 - Contract: `_init(start, gear := [])` (GearLayer presets, innermost first; the emotion lab passes none),
   `update(delta, move_dir, bounds)`, `fire(delta, aim_dir, has_target, darts) -> Array[Projectile]`, `hit_radius()`,
-  `speed()`, `hull() -> Transform2D`, `shed() -> GearLayer` (null if none), `take_hit() -> GearLayer` (the broken
+  `speed()`, `pose() -> ShipPose`, `shed() -> GearLayer` (null if none), `take_hit() -> GearLayer` (the broken
   layer, or null when it cost a life), `flash_mood(mood, duration)`, `is_alive()`, `can_be_hit()`, `draw_glow(ci)`.
-- Hull: the gear is bolted to a ship hull whose transform `hull()` combines `pos`, the heading (turns toward the
-  move direction at `TURN_RATE`, keeps it when standing), the bank (follows the turn speed: the hull narrows by
-  `BANK_NARROW` and skews by `BANK_SKEW`), the stretch along the heading at speed (`STRETCH`) and `HULL_SCALE`. The
-  two inner rings do not turn with it.
-- Gear layers: the player starts fully geared and sheds gear. A `GearLayer` ([gear_layer.gd](../scripts/gear_layer.gd))
+- Hull: the ship is a pseudo-3D neon wireframe (`ShipHull`, [ship_hull.gd](../scripts/ship_hull.gd), strokes in
+  ship-local units: +x nose, +y starboard, +z up) that the gear is bolted to: the Claw, design B5 of the
+  [ship gallery](#ship-gallery) (a round crescent hull open to the front, straight pincers, a dagger spike between
+  them, four spokes) with the player's rings at the origin. `pose()` returns a `ShipPose`
+  ([ship_pose.gd](../scripts/ship_pose.gd)) combining `pos`, the heading (turns toward the move direction at
+  `TURN_RATE`, keeps it when standing), the roll (the bank, which follows the turn speed, times `MAX_ROLL`), the
+  stretch along the heading at speed (`STRETCH`) and `HULL_SCALE`. `ShipPose.project` rotates a 3D point by roll and
+  heading and projects it to the screen with a slight perspective (`PERSPECTIVE`); `shade` dims strokes turned away
+  from the camera (underside, the lowered side). Turning thus shows the ship's sides and underside. The two inner
+  rings stay flat and do not turn with it.
+- Gear layers: the player starts with the first `START_GEAR` presets (root script; for now 1, wings only) and sheds gear. A `GearLayer` ([gear_layer.gd](../scripts/gear_layer.gd))
   is a ship module that carries a `Weapon` of the preset's `"kind"` (`GearLayer.PRESETS`, innermost first): wings
   (an arrowhead around the core with an exhaust chevron), outer blades swept along the wings' leading edges, and two
   star drones on an
   orbit. A module is data in ship-local px (+x = nose): `strokes` to draw and `muzzles` to fire from. With
-  `orbit_radius` 0 it is drawn in the hull's frame; otherwise `copies` drones circle the ship at `orbit_speed` and
-  spin on their own (`spin`), unaffected by heading and bank. `muzzle_frames(hull)` gives each muzzle's position and
+  `orbit_radius` 0 it is bolted at `height` units above the hull plane and projected through the `ShipPose` (depth
+  shaded like the hull); otherwise `copies` flat drones circle the ship at `orbit_speed` and
+  spin on their own (`spin`), unaffected by heading and roll. `muzzle_frames(pose)` gives each muzzle's position and
   firing direction (away along its local position; a muzzle at the center fires along its frame's facing), and
   `tips()` the muzzle points for the drop burst. `Weapon` ([weapon.gd](../scripts/weapon.gd)) is the base (fire timer, `can_fire`,
   `fire`); each kind is a subclass with its own projectile ([ADR 0007](Decisions/0007-weapons-and-projectiles-as-classes.md)):
@@ -89,7 +97,7 @@ Dependencies point one way: systems never call back into the root script's drawi
 - Trade-off: each layer multiplies the move speed by `SPEED_PER_LAYER`, and the hit radius is the outermost layer's
   `hit_radius` (`RADIUS` with none). A hit breaks the outermost layer (plus `INVULN_TIME`, no life lost); only with no
   layers it costs a life. The `shed_layer` action (Q, gamepad LB) drops the outermost layer on purpose. A dropped or
-  broken layer becomes a `DroppedLayer` effect in the root (keeps the hull transform it came off with, drifts
+  broken layer becomes a `DroppedLayer` effect in the root (keeps the `ShipPose` it came off with, drifts
   `DROP_DRIFT` px away and fades over `DROP_LIFE`, with a burst at its muzzles; a break also shakes the screen).
 - Character: the inner ring is sampled at `CHARACTER_POINTS` with `RingMood` offsets (scaled by `MOOD_SCALE`) through
   a `MoodBlend`; idle is yellow. The root flashes moods with `flash_mood`: hit -> fear, kill by the player -> joy,
@@ -194,6 +202,20 @@ An endless flight down a glowing tunnel, [neon_tunnel.tscn](../neon_tunnel.tscn)
 - Look: everything is only `NeonLine` light on the glow layer from `NeonLine.add_glow`, styles `GRID_GLOW`,
   `SOLID_GLOW`, `SPARK_GLOW` (tunable in the glow tuner). `_fade` dims with depth; the hue flows with time and depth
   (`_hue_color`); a beat at `PULSE_BPM` brightens the grid and solids.
+
+## Ship gallery
+
+A showroom of candidate ship designs to pick the player ship's look, [ship_gallery.tscn](../ship_gallery.tscn) with
+[ship_gallery.gd](../scripts/ship_gallery.gd): labeled top-down neon wireframes (nose up) in a grid, one row per family
+(A: Manta flying wings, B: Crescent ring hulls, C: new directions), the base design first and its variations beside
+it; each bobs and sways with flickering exhaust. No gameplay, camera node or input besides the map switch.
+
+- Designs are data (`ROWS`, one array of designs per row): `center` strokes as they are, `half` strokes mirrored to port, `engines` exhaust
+  points, `ring` where the player's ring (frame and character, with the arena's `player` / `player_character` glow
+  styles) sits, strokes keeping clear of it; built once into the inner data class `ShipShape`. A new design is a new
+  entry in a `ROWS` row.
+- Look: only `NeonLine` light on the glow layer, styles `HULL_GLOW` and `FLAME_GLOW` (tunable in the glow tuner);
+  labels are drawn on the root, above the glow layer.
 
 ## Enemies
 

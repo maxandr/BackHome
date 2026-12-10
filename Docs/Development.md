@@ -34,7 +34,9 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
   click restarts with full lives.
   Darts get more numerous and faster over about a minute.
 - Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, numpad 3 the family walk, numpad 4 the neon
-  tunnel, from any map.
+  tunnel, numpad 5 the ship gallery, from any map.
+- Ship gallery check (`ship_gallery.tscn`, numpad 5): three rows of labeled neon ships (A1–A6, B1–B6, C1–C3), each with the
+  player's ring, bobbing, with flickering orange exhaust; nothing hides under the top-right debug readout.
 - Neon tunnel check (`neon_tunnel.tscn`, numpad 4): the grid tunnel flies toward the camera without seams and
   winds left, right, up and down, the view banking into turns; colors flow along it, wireframe solids tumble past and sparks streak by; WASD steers the view. Frames: `& $godot --path .
   res://neon_tunnel.tscn --write-movie <dir>/f.png --fixed-fps 10 --quit-after 60`.

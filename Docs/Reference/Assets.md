@@ -10,6 +10,7 @@
 | [emotion_lab.tscn](../../emotion_lab.tscn) | Emotion lab: a single root `Node2D` with [emotion_lab.gd](../../scripts/emotion_lab.gd); open it with numpad 2 in the game, F6 in the editor or from the terminal ([Development](../Development.md#godot)) |
 | [family_walk.tscn](../../family_walk.tscn) | Family walk cartoon: a single root `Node2D` with [family_walk.gd](../../scripts/family_walk.gd); open it with numpad 3 in the game or F6 in the editor |
 | [neon_tunnel.tscn](../../neon_tunnel.tscn) | Neon tunnel flight: a single root `Node2D` with [neon_tunnel.gd](../../scripts/neon_tunnel.gd); open it with numpad 4 in the game or F6 in the editor |
+| [ship_gallery.tscn](../../ship_gallery.tscn) | Ship design gallery: a single root `Node2D` with [ship_gallery.gd](../../scripts/ship_gallery.gd); open it with numpad 5 in the game or F6 in the editor |
 
 ## Other assets
 

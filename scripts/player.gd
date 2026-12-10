@@ -1,7 +1,7 @@
 class_name Player
 extends RefCounted
-## Player: a blue frame ring around a small character ring (it shows moods), gear modules on a ship hull that turns,
-## banks and stretches with movement (each module fires its own kind of weapon, the core fires plain bullets), lives,
+## Player: a blue frame ring around a small character ring (it shows moods), gear modules on a 3D wireframe ship hull
+## that turns, rolls and stretches with movement (each module fires its own kind of weapon, the core fires plain bullets), lives,
 ## and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
 ## makes the player smaller and faster but weaker.
 ## Plain data class (ADR 0001): it gets its input direction, bounds and target state as arguments
@@ -20,13 +20,12 @@ const INVULN_TIME := 1.5
 const BLINK_RATE := 16.0
 const FIRE_INTERVAL := 0.22
 const MUZZLE_OFFSET := 4.0
-# The ship's hull (where gear modules are bolted): turns toward the move direction, banks into turns (narrows and
-# skews) and stretches along its heading while moving.
+# The ship's hull (a 3D wireframe where gear modules are bolted): turns toward the move direction, rolls into turns
+# (a real roll of the 3D hull) and stretches along its heading while moving.
 const HULL_SCALE := 1.3            # Gear module coordinates to screen px.
 const TURN_RATE := 10.0           # rad/s toward the move direction.
 const BANK_RESPONSE := 10.0        # Per second: how fast the bank follows the turn.
-const BANK_NARROW := 0.35          # Width lost at full bank.
-const BANK_SKEW := 0.3             # Skew at full bank.
+const MAX_ROLL := 1.0              # rad of roll at full bank.
 const STRETCH := 0.12              # Extra length (and half that lost in width) at full speed.
 const STRETCH_RESPONSE := 8.0      # Per second: how fast the stretch follows the speed.
 const CORE_WEAPON := {"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
@@ -83,11 +82,11 @@ func hit_radius() -> float:
 	return layers.back().hit_radius if not layers.is_empty() else RADIUS
 
 
-## The hull's transform: position, heading, bank (narrow and skewed) and stretch.
-func hull() -> Transform2D:
+## The ship's pose: position, heading, roll (bank) and stretch. A fresh object each call, safe to keep as a snapshot.
+func pose() -> ShipPose:
 	var length := 1.0 + STRETCH * _stretch
-	var width := (1.0 - STRETCH * 0.5 * _stretch) * (1.0 - BANK_NARROW * absf(_bank))
-	return Transform2D(_heading, Vector2(length, width) * HULL_SCALE, _bank * BANK_SKEW, pos)
+	var width := 1.0 - STRETCH * 0.5 * _stretch
+	return ShipPose.new(pos, _heading, _bank * MAX_ROLL, Vector3(length, width, 1.0) * HULL_SCALE)
 
 
 func speed() -> float:
@@ -126,7 +125,7 @@ func fire(delta: float, aim_dir: Vector2, has_target: bool, darts: Array[Dart]) 
 	var volleys: Array[Projectile] = []
 	if _core.tick(delta, has_target and _core.can_fire(pos, darts)):
 		volleys.append_array(_core.fire(pos, RADIUS + MUZZLE_OFFSET, aim_dir, 0.0, darts))
-	var ship := hull()
+	var ship := pose()
 	for layer in layers:
 		var muzzles := layer.muzzle_frames(ship)
 		var ready := muzzles.any(func(m: Transform2D) -> bool: return layer.weapon.can_fire(m.origin, darts))
@@ -172,7 +171,8 @@ func draw_glow(ci: CanvasItem) -> void:
 		return
 	NeonLine.halo(ci, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), FRAME_COLOR, _glow)
 	NeonLine.halo(ci, _character_points(), _mood.color(), _character_glow)
-	var ship := hull()
+	var ship := pose()
+	ShipHull.draw_glow(ci, ship)
 	for layer in layers:
 		layer.draw_glow(ci, ship)
 

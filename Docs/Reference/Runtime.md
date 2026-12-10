@@ -10,8 +10,10 @@ Details: [Architecture](../Architecture.md#frame-flow), [ADR 0001](../Decisions/
 | File | Kind | Role |
 |---|---|---|
 | [neon_arena.gd](../../scripts/neon_arena.gd) | node script (`Node2D`) | Root of the main scene: all game state and the frame flow; inner data classes `Particle`, `Ring`, `DroppedLayer`; player input and auto-aim, enemy spawning and event reactions (score, effects, shake), the projectile list (`_update_projectiles`, `_apply_hit`), effects, drawing and HUD |
-| [player.gd](../../scripts/player.gd) | data class (`Player`, `RefCounted`) | Player: blue frame ring, mood-driven character ring and gear modules on a ship hull that turns, banks and stretches with movement (`hull()`); movement clamped to passed bounds (slower and bigger with each layer), core weapon plus layer weapons (`fire(delta, aim_dir, has_target, darts)` -> `Array[Projectile]`), shed / break layers, lives, invulnerability and blink; draws its neon glow through a passed `CanvasItem` |
+| [player.gd](../../scripts/player.gd) | data class (`Player`, `RefCounted`) | Player: blue frame ring, mood-driven character ring and gear modules on a 3D wireframe ship hull that turns, rolls and stretches with movement (`pose()` -> `ShipPose`); movement clamped to passed bounds (slower and bigger with each layer), core weapon plus layer weapons (`fire(delta, aim_dir, has_target, darts)` -> `Array[Projectile]`), shed / break layers, lives, invulnerability and blink; draws its neon glow through a passed `CanvasItem` |
 | [gear_layer.gd](../../scripts/gear_layer.gd) | data class (`GearLayer`, `RefCounted`) | A gear module of the player's ship (data: ship-local `strokes` and `muzzles`, bolted to the hull or `copies` drones on an orbit) that carries a `Weapon` of the preset's `kind` and recoils and flashes when it fires (`kick`); the `PRESETS` of wings (lasers), outer blades (missiles) and orbiting drones (lightning) |
+| [ship_pose.gd](../../scripts/ship_pose.gd) | data class (`ShipPose`, `RefCounted`) | The ship's pose for one frame (position, heading, roll, local scale): `rotate`, `project` / `project_points` of ship-local 3D points to the screen with slight perspective, `shade` by depth |
+| [ship_hull.gd](../../scripts/ship_hull.gd) | static helper (`ShipHull`, `RefCounted`) | The player ship's neon 3D wireframe (centerline strokes plus mirrored starboard strokes); `draw_glow(ci, pose, strength)` projects it through a `ShipPose` |
 | [weapon.gd](../../scripts/weapon.gd) | data class (`Weapon`, `RefCounted`) | Base of every weapon ([ADR 0007](../Decisions/0007-weapons-and-projectiles-as-classes.md)): fire timer (`tick`), virtual `can_fire` and `fire` -> `Array[Projectile]` |
 | [projectile.gd](../../scripts/projectile.gd) | data class (`Projectile`, `RefCounted`) | Base of everything a weapon emits: `update` -> `Array[Projectile.Hit]` (it never damages), `is_spent`, `muzzle_pos`, `set_anchor`, `draw_glow`; static `nearest_dart` |
 | [bullet_weapon.gd](../../scripts/bullet_weapon.gd) | data class (`BulletWeapon`, `Weapon`) | Plain bullets in a pattern (count, spread, aimed, lanes); inner `Bullet` projectile with a swept hit test; the core weapon |
@@ -49,3 +51,10 @@ Details: [Architecture](../Architecture.md#neon-tunnel).
 | File | Kind | Role |
 |---|---|---|
 | [neon_tunnel.gd](../../scripts/neon_tunnel.gd) | node script (`Node2D`) | Root of the neon tunnel map: pseudo-3D projection, scrolling grid tunnel, tumbling wireframe solids (inner data class `Solid`, shapes in `SOLIDS`), sparks, winding centerline with banking, steering and beat; draws everything on its glow layer |
+
+## Ship gallery
+Details: [Architecture](../Architecture.md#ship-gallery).
+
+| File | Kind | Role |
+|---|---|---|
+| [ship_gallery.gd](../../scripts/ship_gallery.gd) | node script (`Node2D`) | Root of the ship gallery map: candidate ship designs as data (`ROWS`: one row per family, inner data class `ShipShape`), drawn as neon wireframes in a labeled grid, each with the player's ring, bobbing and exhaust flicker |
