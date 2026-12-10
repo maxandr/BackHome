@@ -15,6 +15,12 @@ const RING_WIDTH := 2.5            # Solid ring of the emotion lab.
 const RING_SEGMENTS := 32
 const SPEED := 860.0
 const SPEED_PER_LAYER := 0.85      # Move speed factor for each worn layer.
+# Inertia: the velocity steers toward the input and, with no input, glides to a stop at FRICTION, so the ship
+# coasts after the stick is released (~speed^2 / (2 * FRICTION) px). Steering blends from ACCELERATION (speeding up
+# along the motion) to TURN_ACCELERATION (the change points against the motion), so a turn bites instead of skating.
+const ACCELERATION := 2600.0       # px/s^2 toward the wanted velocity when the change goes along the motion.
+const TURN_ACCELERATION := 8000.0  # px/s^2 when the change points straight against the motion (a reversal).
+const FRICTION := 450.0            # px/s^2 of slowdown with no input.
 const MAX_LIVES := 5
 const INVULN_TIME := 1.5
 const BLINK_RATE := 16.0
@@ -79,6 +85,7 @@ var _stretch := 0.0         ## 0..1, follows the move speed (more while dashing)
 var _dash_axis := Vector2.ZERO    ## Dash direction times the share a wall left of it (1 = untouched); zero: no dash.
 var _dash_time := INF             ## s since the dash started.
 var _dash_cooldown := 0.0
+var _velocity := Vector2.ZERO     ## Walk velocity with inertia, px/s (the dash adds on top of it).
 
 
 ## `gear` is a list of GearLayer presets, innermost first; empty for an ungeared ring.
@@ -164,29 +171,54 @@ func update(delta: float, move_dir: Vector2, bounds := Rect2(), walls: ArenaWall
 	_update_mood(delta)
 	if not is_alive():
 		return
-	_move(delta, move_dir, walls)
+	_steer(delta, move_dir)
+	_move(delta, walls)
 	_update_dash(delta)
 	if bounds.has_area():
-		var margin := Vector2.ONE * hit_radius()
-		pos = pos.clamp(bounds.position + margin, bounds.end - margin)
+		_clamp_to(bounds)
 	_update_hull(delta, move_dir)
 
 
-## Applies the walk and dash velocity; walls shorten the move, and the dash keeps only the part that was not blocked
-## (head-on it stops, glancing it keeps the part along the wall).
-func _move(delta: float, move_dir: Vector2, walls: ArenaWalls) -> void:
-	var motion := (move_dir * speed() + _dash_axis * DASH_SPEED * _dash_profile(_dash_time)) * delta
+## Eases the walk velocity toward `move_dir * speed()`: FRICTION without input; with input the rate blends from
+## ACCELERATION to TURN_ACCELERATION by how much the needed change points against the current motion.
+func _steer(delta: float, move_dir: Vector2) -> void:
+	var wanted := move_dir * speed()
+	var rate := FRICTION
+	if move_dir != Vector2.ZERO:
+		var against := clampf(-(wanted - _velocity).normalized().dot(_velocity.normalized()), 0.0, 1.0)
+		rate = lerpf(ACCELERATION, TURN_ACCELERATION, against)
+	_velocity = _velocity.move_toward(wanted, rate * delta)
+
+
+## Applies the walk and dash velocity; walls shorten the move, and both velocities keep only the part that was not
+## blocked (head-on they stop, glancing they keep the part along the wall).
+func _move(delta: float, walls: ArenaWalls) -> void:
+	var motion := (_velocity + _dash_axis * DASH_SPEED * _dash_profile(_dash_time)) * delta
 	if walls == null:
 		pos += motion
 		return
 	var target := walls.move_circle(pos, motion, hit_radius())
 	var moved := target - pos
 	if moved.length() < motion.length() - BLOCKED_EPSILON:
-		_dash_axis = _dash_axis.project(moved) if moved.length() > BLOCKED_EPSILON else Vector2.ZERO
+		var free := moved.length() > BLOCKED_EPSILON
+		_dash_axis = _dash_axis.project(moved) if free else Vector2.ZERO
+		_velocity = _velocity.project(moved) if free else Vector2.ZERO
 	pos = target
 
 
-## Turns the nose toward the move direction; the turn speed sets the bank, the move speed the stretch.
+## Keeps the ring inside `bounds`; the velocity into an edge it touches is dropped, so it slides along the edge.
+func _clamp_to(bounds: Rect2) -> void:
+	var margin := Vector2.ONE * hit_radius()
+	var clamped := pos.clamp(bounds.position + margin, bounds.end - margin)
+	if clamped.x != pos.x:
+		_velocity.x = 0.0
+	if clamped.y != pos.y:
+		_velocity.y = 0.0
+	pos = clamped
+
+
+## Turns the nose toward the input direction (so it can point away from a slide); the turn speed sets the bank,
+## the actual walk speed the stretch.
 func _update_hull(delta: float, move_dir: Vector2) -> void:
 	var turn := 0.0
 	if move_dir != Vector2.ZERO:
@@ -194,7 +226,7 @@ func _update_hull(delta: float, move_dir: Vector2) -> void:
 		turn = angle_difference(_heading, turned) / (TURN_RATE * delta)
 		_heading = turned
 	_bank = lerpf(_bank, turn, 1.0 - exp(-BANK_RESPONSE * delta))
-	var stretch_target := move_dir.length() + DASH_STRETCH * dash_strength()
+	var stretch_target := minf(1.0, _velocity.length() / speed()) + DASH_STRETCH * dash_strength()
 	_stretch = lerpf(_stretch, stretch_target, 1.0 - exp(-STRETCH_RESPONSE * delta))
 
 

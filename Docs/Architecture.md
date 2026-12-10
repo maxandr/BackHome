@@ -127,10 +127,13 @@ Dependencies point one way: systems never call back into the root script's drawi
   (hit effects, score, kill).
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
-  and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds if
-  they have an area (the emotion lab passes its `MAP_SIZE`). The arena passes none: it has no fixed size or outer
-  border, only the [walls](#walls) scattered over it (the player stops at a wall and slides along it; a dash into a
-  wall fades: head-on it stops, glancing it keeps the part along the wall), and a `FollowCamera` ([follow_camera.gd](../scripts/follow_camera.gd)) with the arena's `CAMERA_ZOOM` (0.5,
+  and passes them to `Player.update`, which moves at up to `SPEED` with inertia (the walk velocity steers toward
+  the input at a rate blended from `ACCELERATION` (speeding up along the motion) to `TURN_ACCELERATION` (the
+  change points against the motion, e.g. a reversal), and with no input glides to a stop at `FRICTION`, so the ship
+  coasts far but turns sharply; the nose follows the input, the stretch the actual speed) and clamps the ring to the passed bounds if
+  they have an area (the emotion lab passes its `MAP_SIZE`; the velocity into an edge is dropped). The arena passes none: it has no fixed size or outer
+  border, only the [walls](#walls) scattered over it (the player stops at a wall and slides along it; the walk velocity and a dash into a
+  wall fade: head-on they stop, glancing they keep the part along the wall), and a `FollowCamera` ([follow_camera.gd](../scripts/follow_camera.gd)) with the arena's `CAMERA_ZOOM` (0.5,
   zoomed out; the debug zoom multiplies on top of it, so x1.00 in the readout is this base view) follows the player, looking ahead
   along its motion (`LEAD_TIME` of the target's velocity, measured from its per-frame displacement, at most
   `LEAD_MAX` screen px, eased by `LEAD_RESPONSE`; the emotion lab gets the same lead); spawning, targeting,
