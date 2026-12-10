@@ -5,8 +5,8 @@ extends RefCounted
 ## Local axes: +x = nose, +y = starboard, +z = up toward the camera.
 
 const PERSPECTIVE := 0.006   # Extra size per px of height toward the camera.
-const DEPTH_RANGE := 6.0     # Px below the hull plane at which a stroke reaches DEPTH_DIM.
-const DEPTH_DIM := 0.25      # Brightness of strokes turned away (underside, the lowered side).
+const DEPTH_RANGE := 16.0    # Px below the hull plane at which a stroke reaches DEPTH_DIM.
+const DEPTH_DIM := 0.5     # Brightness of strokes turned away (underside, the lowered side).
 
 var origin: Vector2
 var heading: float           ## rad, screen angle of the nose.
