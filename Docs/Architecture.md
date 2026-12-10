@@ -106,7 +106,9 @@ Dependencies point one way: systems never call back into the root script's drawi
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
   and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds if
   they have an area (the emotion lab passes its `MAP_SIZE`). The arena passes none: it has no fixed size or walls,
-  and a `FollowCamera` ([follow_camera.gd](../scripts/follow_camera.gd)) follows the player; spawning, targeting,
+  and a `FollowCamera` ([follow_camera.gd](../scripts/follow_camera.gd)) follows the player, looking ahead
+  along its motion (`LEAD_TIME` of the target's velocity, measured from its per-frame displacement, at most
+  `LEAD_MAX` screen px, eased by `LEAD_RESPONSE`; the emotion lab gets the same lead); spawning, targeting,
   projectiles and the grid use the visible part of the world, `_view_rect()` (the viewport seen through the canvas
   transform, so it follows the camera and the debug zoom).
 - Auto-fire: the root picks the nearest on-screen dart (`_find_target`) and leads it by the bullet's travel time
