@@ -26,7 +26,8 @@ const HULL_SCALE := 1.3            # Gear module coordinates to screen px.
 const TURN_RATE := 10.0           # rad/s toward the move direction.
 const BANK_RESPONSE := 10.0        # Per second: how fast the bank follows the turn.
 const MAX_ROLL := 0.45             # rad of roll at full bank (~26°).
-const STRETCH := 0.12              # Extra length (and half that lost in width) at full speed.
+const STRETCH := 0.12              # Extra length at full speed.
+const STRETCH_THIN := 0.02         # Width lost at full speed.
 const STRETCH_RESPONSE := 8.0      # Per second: how fast the stretch follows the speed.
 const CORE_WEAPON := {"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
 
@@ -85,7 +86,7 @@ func hit_radius() -> float:
 ## The ship's pose: position, heading, roll (bank) and stretch. A fresh object each call, safe to keep as a snapshot.
 func pose() -> ShipPose:
 	var length := 1.0 + STRETCH * _stretch
-	var width := 1.0 - STRETCH * 0.5 * _stretch
+	var width := 1.0 - STRETCH_THIN * _stretch
 	return ShipPose.new(pos, _heading, _bank * MAX_ROLL, Vector3(length, width, 1.0) * HULL_SCALE)
 
 
