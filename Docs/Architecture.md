@@ -102,13 +102,23 @@ Dependencies point one way: systems never call back into the root script's drawi
 - Character: the inner ring is sampled at `CHARACTER_POINTS` with `RingMood` offsets (scaled by `MOOD_SCALE`) through
   a `MoodBlend`; idle is yellow. The root flashes moods with `flash_mood`: hit -> fear, kill by the player -> joy,
   shed -> anger; the player returns to idle after the duration.
-- Dash: the `dash` action (Shift, gamepad RB) calls `Player.dash()` in the arena: a velocity of `DASH_SPEED` along
-  the hull's nose (`forward()`), added on top of the normal movement and fading by `DASH_DECAY` per second
-  (about `DASH_SPEED / DASH_DECAY` px in total), with `DASH_COOLDOWN` between dashes; the hull stretches by up to
-  `DASH_STRETCH` more while it lasts. When a dash starts, the root bursts exhaust particles behind the ship and
-  shakes the camera (`SHAKE_DASH`). While `Player.dash_strength()` stays above `DASH_TRAIL_MIN_STRENGTH`, the root
-  drops the ship's tail position into a `DashTrail` each frame; every point glows for `DASH_TRAIL_LIFE`, so the
-  neon line fades from its far end (a new dash starts a new trail). No invulnerability.
+- Dash: the `dash` action (Shift, gamepad RB) calls `Player.dash()` in the arena: a velocity along the hull's
+  nose (`forward()`, fixed for the dash) added on top of the normal movement, with a time profile (`_dash_profile`):
+  a wind-up of `DASH_WINDUP` s where the speed grows as `(t / DASH_WINDUP)^DASH_WINDUP_POWER` (the acceleration
+  itself grows, so the ship barely moves and then snaps), `DASH_SPEED` at the end of it, then a fade by `DASH_DECAY`
+  per second. `dash_strength()` is the speed relative to `DASH_SPEED` (times what a wall left of the dash),
+  `dash_fading()` is true once the wind-up is over. `DASH_COOLDOWN` lies between dashes; the hull stretches by up to
+  `DASH_STRETCH` more while it lasts, and the hull glows up to `DASH_GLOW_BOOST` brighter (times the dash strength).
+  A press starts a new trail; the bang waits for the snap: on the frame the wind-up ends
+  (`_check_dash_snap`), the root throws exhaust backward in a cone (`DASH_EXHAUST_*`), white sparks all around the
+  tail (`DASH_FLASH_*`) and a shock ring (`DASH_RING_*`), and works the camera: a light shake (`SHAKE_DASH`), a kick
+  against the dash direction (`DASH_CAMERA_KICK`, `FollowCamera.kick`) and a zoom punch that pulls the view out
+  (`DASH_ZOOM_PUNCH`, `FollowCamera.zoom_punch`). From the run-up until the fading dash drops below
+  `DASH_TRAIL_MIN_STRENGTH`, the root drops the ship's tail position into a `DashTrail` each frame (with the dash
+  strength, so the trail is brightest where the dash began, `DASH_TRAIL_FADE`); every point glows for
+  `DASH_TRAIL_LIFE`, so the neon line fades from its far end (a new dash starts a new trail). Every
+  `DASH_GHOST_INTERVAL` it also leaves a `DashGhost`, an afterimage of the hull and gear in the ship's pose that fades
+  over `DASH_GHOST_LIFE`, and sheds a spark backward. No invulnerability.
 - Movement: the root reads the `move_*` actions (WASD, arrows, gamepad D-pad / left stick; `Input.get_vector`, so a
   stick gives partial speed) through `InputActions.move_vector()` ([input_actions.gd](../scripts/input_actions.gd))
   and passes them to `Player.update`, which moves at up to `SPEED` and clamps the ring to the passed bounds if
@@ -295,7 +305,10 @@ it; each bobs and sways with flickering exhaust. No gameplay, camera node or inp
 - `Particle` (`_burst`) and `Ring` (`_add_ring`) are pure visuals with a lifetime; particles slow down with drag.
 - Screen shake: hits and deaths call `FollowCamera.shake(amount)` (`SHAKE_*` in the root; a weaker shake never cuts
   a stronger one short); the camera decays it by `SHAKE_DECAY` per second and jitters its `offset`, so the HUD and the
-  followed position stay put.
+  followed position stay put. `FollowCamera.kick(impulse)` adds a directional jolt in screen px/s to a damped spring
+  (`KICK_STIFFNESS`, `KICK_DAMPING`, slight overshoot) that also moves the `offset`; `zoom_punch(amount)` pulls the
+  zoom out by a share of the base zoom (eased in by `ZOOM_PUNCH_ATTACK`, faded by `ZOOM_PUNCH_DECAY`). The lead cap
+  uses the base zoom, so a punch does not change it. The dash uses both.
 - Lists are iterated backwards when elements are removed during the loop.
 
 ## Rendering

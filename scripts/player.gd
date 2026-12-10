@@ -29,12 +29,17 @@ const MAX_ROLL := 0.45             # rad of roll at full bank (~26°).
 const STRETCH := 0.12              # Extra length at full speed.
 const STRETCH_THIN := 0.02         # Width lost at full speed.
 const STRETCH_RESPONSE := 8.0      # Per second: how fast the stretch follows the speed.
-# Dash: a sharp burst forward along the hull's nose that fades out quickly (~DASH_SPEED / DASH_DECAY px in total).
-const DASH_SPEED := 2200.0        # px/s at the start of the dash, added on top of the normal movement.
-const DASH_DECAY := 8.0            # Per second: how fast the dash speed fades.
+# Dash: a sharp burst forward along the hull's nose. A short wind-up where the speed grows as (t / DASH_WINDUP)^
+# DASH_WINDUP_POWER, so the acceleration itself keeps growing and the ship snaps to DASH_SPEED at the end of it;
+# then the speed fades by DASH_DECAY (~DASH_SPEED * (DASH_WINDUP / (DASH_WINDUP_POWER + 1) + 1 / DASH_DECAY) px in total).
+const DASH_SPEED := 2200.0        # px/s at the dash's peak, added on top of the normal movement.
+const DASH_WINDUP := 0.08          # s from the press to the peak speed.
+const DASH_WINDUP_POWER := 3.0     # Curve of the wind-up: 1 = constant acceleration, higher = slower start, sharper snap.
+const DASH_DECAY := 8.0            # Per second: how fast the dash speed fades after the peak.
 const DASH_COOLDOWN := 0.7         # s between dashes.
 const BLOCKED_EPSILON := 0.01      # px: a move shorter than asked by more than this was blocked by a wall.
 const DASH_STRETCH := 1.5         # Extra stretch target at the dash's peak speed.
+const DASH_GLOW_BOOST := 1.5       # The hull glows this much brighter (times the dash strength) while dashing.
 const CORE_WEAPON :={"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
 
 # The character: the inner ring whose outline follows a RingMood, scaled down so it never touches the frame.
@@ -67,7 +72,8 @@ var _clock := 0.0
 var _heading := -PI * 0.5   ## Hull nose direction, rad; starts pointing up.
 var _bank := 0.0            ## -1..1, positive while turning clockwise.
 var _stretch := 0.0         ## 0..1, follows the move speed (more while dashing).
-var _dash_vel := Vector2.ZERO
+var _dash_axis := Vector2.ZERO    ## Dash direction times the share a wall left of it (1 = untouched); zero: no dash.
+var _dash_time := INF             ## s since the dash started.
 var _dash_cooldown := 0.0
 
 
@@ -109,16 +115,29 @@ func forward() -> Vector2:
 
 ## 0..1: the dash's current speed relative to its peak; 0 when not dashing.
 func dash_strength() -> float:
-	return _dash_vel.length() / DASH_SPEED
+	return _dash_axis.length() * _dash_profile(_dash_time)
+
+
+## True once the dash is past its wind-up (or there is no dash): from then on it only fades.
+func dash_fading() -> bool:
+	return _dash_time >= DASH_WINDUP
 
 
 ## Starts a dash along the nose; returns false (no dash) when dead or still on cooldown.
 func dash() -> bool:
 	if not is_alive() or _dash_cooldown > 0.0:
 		return false
-	_dash_vel = forward() * DASH_SPEED
+	_dash_axis = forward()
+	_dash_time = 0.0
 	_dash_cooldown = DASH_COOLDOWN
 	return true
+
+
+## 0..1: the dash speed `t` s after the press as a share of DASH_SPEED: the wind-up curve, then the fade.
+static func _dash_profile(t: float) -> float:
+	if t < DASH_WINDUP:
+		return pow(t / DASH_WINDUP, DASH_WINDUP_POWER)
+	return exp(-DASH_DECAY * (t - DASH_WINDUP))
 
 
 ## Moves by `move_dir` (length up to 1) and keeps the player inside `bounds`; an empty `bounds` (no area) leaves
@@ -142,14 +161,14 @@ func update(delta: float, move_dir: Vector2, bounds := Rect2(), walls: ArenaWall
 ## Applies the walk and dash velocity; walls shorten the move, and the dash keeps only the part that was not blocked
 ## (head-on it stops, glancing it keeps the part along the wall).
 func _move(delta: float, move_dir: Vector2, walls: ArenaWalls) -> void:
-	var motion := (move_dir * speed() + _dash_vel) * delta
+	var motion := (move_dir * speed() + _dash_axis * DASH_SPEED * _dash_profile(_dash_time)) * delta
 	if walls == null:
 		pos += motion
 		return
 	var target := walls.move_circle(pos, motion, hit_radius())
 	var moved := target - pos
 	if moved.length() < motion.length() - BLOCKED_EPSILON:
-		_dash_vel = _dash_vel.project(moved) if moved.length() > BLOCKED_EPSILON else Vector2.ZERO
+		_dash_axis = _dash_axis.project(moved) if moved.length() > BLOCKED_EPSILON else Vector2.ZERO
 	pos = target
 
 
@@ -161,12 +180,12 @@ func _update_hull(delta: float, move_dir: Vector2) -> void:
 		turn = angle_difference(_heading, turned) / (TURN_RATE * delta)
 		_heading = turned
 	_bank = lerpf(_bank, turn, 1.0 - exp(-BANK_RESPONSE * delta))
-	var stretch_target := move_dir.length() + DASH_STRETCH * _dash_vel.length() / DASH_SPEED
+	var stretch_target := move_dir.length() + DASH_STRETCH * dash_strength()
 	_stretch = lerpf(_stretch, stretch_target, 1.0 - exp(-STRETCH_RESPONSE * delta))
 
 
 func _update_dash(delta: float) -> void:
-	_dash_vel *= exp(-DASH_DECAY * delta)
+	_dash_time += delta
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 
 
@@ -224,7 +243,7 @@ func draw_glow(ci: CanvasItem) -> void:
 	NeonLine.halo(ci, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), FRAME_COLOR, _glow)
 	NeonLine.halo(ci, _character_points(), _mood.color(), _character_glow)
 	var ship := pose()
-	ShipHull.draw_glow(ci, ship)
+	ShipHull.draw_glow(ci, ship, 1.0 + DASH_GLOW_BOOST * dash_strength())
 	for layer in layers:
 		layer.draw_glow(ci, ship)
 

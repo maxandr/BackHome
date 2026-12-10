@@ -30,15 +30,29 @@ const KILL_SCORE := 100
 const SHAKE_PLAYER_HIT := 14.0
 const SHAKE_GAME_OVER := 20.0
 const SHAKE_KILL := 8.0
-const SHAKE_DASH := 4.0
+const SHAKE_DASH := 3.0
+const DASH_CAMERA_KICK := 650.0      # Screen px/s the view is jolted backward against the dash.
+const DASH_ZOOM_PUNCH := 0.15        # The view pulls out by this share of its zoom and eases back.
 
-const DASH_BURST_COUNT := 10
-const DASH_BURST_SPEED := 220.0
-const DASH_BURST_SIZE := 2.0
 const DASH_BURST_OFFSET := 14.0      # Px behind the ship's center, at the tail.
+const DASH_EXHAUST_COUNT := 22       # Exhaust thrown backward in a cone...
+const DASH_EXHAUST_SPEED := 520.0
+const DASH_EXHAUST_SIZE := 2.5
+const DASH_EXHAUST_SPREAD := 0.45    # ...of +-this many rad around the tail direction.
+const DASH_FLASH_COUNT := 8          # White-hot sparks all around the tail.
+const DASH_FLASH_SPEED := 260.0
+const DASH_FLASH_SIZE := 1.8
+const DASH_RING_RADIUS := 70.0       # Shock ring left at the start of the dash.
+const DASH_RING_LIFE := 0.3
 const DASH_TRAIL_LIFE := 0.5         # s each point of the dash trail glows before it is gone.
 const DASH_TRAIL_MIN_STRENGTH := 0.1 # The trail stops growing once the dash fades below this share of its peak.
+const DASH_TRAIL_FADE := 0.35        # Share of the trail's glow that depends on the dash strength (brighter at the start).
 const DASH_TRAIL_GLOW := {"brightness": 3.0, "core": 2.5, "reach": 30.0}   # Times the point's remaining life.
+const DASH_GHOST_INTERVAL := 0.03    # s between afterimages of the ship while the dash is strong.
+const DASH_GHOST_LIFE := 0.25
+const DASH_GHOST_BRIGHTNESS := 0.7   # Times the ghost's remaining life and the dash strength it was left at.
+const DASH_GHOST_SPARK_SPEED := 300.0   # Each afterimage sheds one spark backward.
+const DASH_GHOST_SPARK_SIZE := 1.5
 
 const HIT_BURST_COUNT := 6
 const HIT_BURST_SPEED := 260.0
@@ -90,7 +104,16 @@ class DroppedLayer:
 class DashTrail:
 	var points := PackedVector2Array()
 	var ages := PackedFloat32Array()
+	var strengths := PackedFloat32Array()   ## The dash strength when each point was dropped.
 	var growing := true   ## Still gets new points while the dash lasts.
+
+
+## A fading afterimage of the ship left along a dash.
+class DashGhost:
+	var pose: ShipPose
+	var layers: Array[GearLayer]
+	var strength: float   ## The dash strength it was left at.
+	var life: float
 
 
 class Particle:
@@ -125,6 +148,9 @@ var _particles: Array[Particle] = []
 var _rings: Array[Ring] = []
 var _dropped: Array[DroppedLayer] = []
 var _trails: Array[DashTrail] = []
+var _ghosts: Array[DashGhost] = []
+var _ghost_timer := 0.0
+var _dash_snapped := true   ## False from a dash press until its wind-up ends.
 
 var _player: Player
 var _walls: ArenaWalls
@@ -180,6 +206,8 @@ func _reset() -> void:
 	_rings.clear()
 	_dropped.clear()
 	_trails.clear()
+	_ghosts.clear()
+	_dash_snapped = true
 	_player = Player.new(_view_rect().get_center(), GearLayer.PRESETS.slice(0, START_GEAR))
 	_walls = ArenaWalls.new(_player.pos, randi())   # A new layout every run.
 	_walls.update(_view_rect())
@@ -233,7 +261,9 @@ func _update_player(delta: float) -> void:
 	if not _player.is_alive():
 		return
 	_camera.follow(_player.pos)
+	_check_dash_snap()
 	_extend_trail()
+	_drop_ghosts(delta)
 	var target := _find_target()
 	var aim_dir := Vector2.ZERO
 	if target != null:
@@ -242,30 +272,51 @@ func _update_player(delta: float) -> void:
 		_launch(p)
 
 
-## Exhaust flash behind the ship and a small kick of the camera.
+## A dash was pressed: a new trail starts with the wind-up; the bang waits for the snap (`_check_dash_snap`).
 func _on_dash() -> void:
-	_burst(_dash_tail(), Player.COLOR, DASH_BURST_COUNT, DASH_BURST_SPEED, DASH_BURST_SIZE)
-	_camera.shake(SHAKE_DASH)
 	for t in _trails:
 		t.growing = false
 	_trails.append(DashTrail.new())
+	_ghost_timer = 0.0
+	_dash_snapped = false
 	_extend_trail()
+
+
+## Fires the dash's bang once, on the frame its wind-up ends and the ship snaps to full speed.
+func _check_dash_snap() -> void:
+	if _dash_snapped or not _player.dash_fading():
+		return
+	_dash_snapped = true
+	_on_dash_snap()
+
+
+## Exhaust thrown back from the tail, a shock ring, and the camera shaken, jolted backward and pulled out.
+func _on_dash_snap() -> void:
+	var tail := _dash_tail()
+	var back := -_player.forward()
+	_burst(tail, Player.COLOR, DASH_EXHAUST_COUNT, DASH_EXHAUST_SPEED, DASH_EXHAUST_SIZE, back, DASH_EXHAUST_SPREAD)
+	_burst(tail, Color.WHITE, DASH_FLASH_COUNT, DASH_FLASH_SPEED, DASH_FLASH_SIZE)
+	_add_ring(tail, Player.COLOR, DASH_RING_RADIUS, DASH_RING_LIFE)
+	_camera.shake(SHAKE_DASH)
+	_camera.kick(back * DASH_CAMERA_KICK)
+	_camera.zoom_punch(DASH_ZOOM_PUNCH)
 
 
 func _dash_tail() -> Vector2:
 	return _player.pos - _player.forward() * DASH_BURST_OFFSET
 
 
-## Adds the ship's tail to the newest trail while the dash is still strong.
+## Adds the ship's tail to the newest trail from the dash's run-up until it has faded.
 func _extend_trail() -> void:
 	if _trails.is_empty() or not _trails.back().growing:
 		return
 	var t: DashTrail = _trails.back()
-	if not _player.is_alive() or _player.dash_strength() < DASH_TRAIL_MIN_STRENGTH:
+	if not _player.is_alive() or (_player.dash_fading() and _player.dash_strength() < DASH_TRAIL_MIN_STRENGTH):
 		t.growing = false
 		return
 	t.points.append(_dash_tail())
 	t.ages.append(0.0)
+	t.strengths.append(_player.dash_strength())
 
 
 ## Ages the trail points and drops the faded ones from the old end.
@@ -277,16 +328,53 @@ func _update_trails(delta: float) -> void:
 		while not t.ages.is_empty() and t.ages[0] >= DASH_TRAIL_LIFE:
 			t.ages.remove_at(0)
 			t.points.remove_at(0)
+			t.strengths.remove_at(0)
 		if t.points.is_empty() and not t.growing:
 			_trails.remove_at(i)
 
 
-## Each segment glows by the remaining life of its newer end, so the trail fades from the far end.
+## Each segment glows by the remaining life of its newer end, so the trail fades from the far end, and by the dash
+## strength it was dropped at, so it is brightest where the dash began.
 func _draw_trails(ci: CanvasItem) -> void:
 	for t in _trails:
 		for j in range(1, t.points.size()):
-			var k := 1.0 - t.ages[j] / DASH_TRAIL_LIFE
+			var k := (1.0 - t.ages[j] / DASH_TRAIL_LIFE) * (1.0 - DASH_TRAIL_FADE * (1.0 - t.strengths[j]))
 			NeonLine.halo(ci, PackedVector2Array([t.points[j - 1], t.points[j]]), Player.COLOR, _trail_glow, k)
+
+
+## Leaves an afterimage of the ship every DASH_GHOST_INTERVAL while the dash is strong (not yet during the first
+## frames of the run-up); each sheds a spark backward.
+func _drop_ghosts(delta: float) -> void:
+	var strength := _player.dash_strength()
+	if strength < DASH_TRAIL_MIN_STRENGTH:
+		return
+	_ghost_timer -= delta
+	if _ghost_timer > 0.0:
+		return
+	_ghost_timer += DASH_GHOST_INTERVAL
+	var g := DashGhost.new()
+	g.pose = _player.pose()
+	g.layers = _player.layers.duplicate()
+	g.strength = strength
+	g.life = DASH_GHOST_LIFE
+	_ghosts.append(g)
+	_burst(_dash_tail(), Player.COLOR, 1, DASH_GHOST_SPARK_SPEED, DASH_GHOST_SPARK_SIZE,
+		-_player.forward(), DASH_EXHAUST_SPREAD)
+
+
+func _update_ghosts(delta: float) -> void:
+	for i in range(_ghosts.size() - 1, -1, -1):
+		_ghosts[i].life -= delta
+		if _ghosts[i].life <= 0.0:
+			_ghosts.remove_at(i)
+
+
+func _draw_ghosts(ci: CanvasItem) -> void:
+	for g in _ghosts:
+		var k := g.life / DASH_GHOST_LIFE * g.strength * DASH_GHOST_BRIGHTNESS
+		ShipHull.draw_glow(ci, g.pose, k)
+		for layer in g.layers:
+			layer.draw_glow(ci, g.pose, k)
 
 
 ## Adds a fresh projectile; the first one of a volley makes the muzzle burst.
@@ -446,11 +534,14 @@ func _remove_spent_projectiles() -> void:
 			_projectiles.remove_at(i)
 
 
-func _burst(pos: Vector2, color: Color, count: int, speed: float, size: float) -> void:
+## Throws `count` particles from `pos`: all around, or with a `dir` within +-`spread` rad of it.
+func _burst(pos: Vector2, color: Color, count: int, speed: float, size: float,
+		dir := Vector2.ZERO, spread := PI) -> void:
 	for i in count:
 		var p := Particle.new()
 		p.pos = pos
-		p.vel = Vector2.from_angle(randf() * TAU) * randf_range(0.2, 1.0) * speed
+		var angle := dir.angle() + randf_range(-spread, spread) if dir != Vector2.ZERO else randf() * TAU
+		p.vel = Vector2.from_angle(angle) * randf_range(0.2, 1.0) * speed
 		p.max_life = randf_range(0.35, 0.85)
 		p.life = p.max_life
 		p.color = color
@@ -487,6 +578,7 @@ func _update_effects(delta: float) -> void:
 		if _dropped[i].life <= 0.0:
 			_dropped.remove_at(i)
 	_update_trails(delta)
+	_update_ghosts(delta)
 
 
 # --- Drawing --------------------------------------------------------------
@@ -518,6 +610,7 @@ func _draw_glow() -> void:
 		d.layer.draw_glow(g, d.pose, k, (1.0 - k) * DROP_DRIFT)
 
 	_draw_trails(g)
+	_draw_ghosts(g)
 	_player.draw_glow(g)
 
 
