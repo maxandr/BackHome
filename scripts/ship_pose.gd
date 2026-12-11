@@ -30,6 +30,16 @@ func rotate(p: Vector3) -> Vector3:
 	return Vector3(v.x, v.y, z1)
 
 
+## Ship-local space (scaled, rolled and turned like `rotate`) placed in the 3D world over `origin`, `height` above the
+## floor: a 2D point (x, y) is (x, height, y) and the local height goes up the world's y.
+func world_transform(height: float) -> Transform3D:
+	var columns: Array[Vector3] = []
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		var r := rotate(axis)
+		columns.append(Vector3(r.x, r.z, r.y))
+	return Transform3D(Basis(columns[0], columns[1], columns[2]), Vector3(origin.x, height, origin.y))
+
+
 func project(p: Vector3) -> Vector2:
 	var r := rotate(p)
 	return origin + Vector2(r.x, r.y) * (1.0 + r.z * PERSPECTIVE)

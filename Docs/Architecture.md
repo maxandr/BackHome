@@ -70,15 +70,19 @@ Dependencies point one way: systems never call back into the root script's drawi
   `update(delta, move_dir, bounds := Rect2(), walls: ArenaWalls = null)` (empty bounds: unbounded; no walls: nothing blocks), `fire(delta, aim_dir, has_target, enemies: Array[Enemy]) -> Array[Projectile]`, `hit_radius()`,
   `speed()`, `pose() -> ShipPose`, `shed() -> GearLayer` (null if none), `take_hit() -> GearLayer` (the broken
   layer, or null when it cost a life), `flash_mood(mood, duration)`, `is_alive()`, `can_be_hit()`, `draw_glow(ci)`.
-- Hull: the ship is a pseudo-3D neon wireframe (`ShipHull`, [ship_hull.gd](../scripts/ship_hull.gd), strokes in
-  ship-local units: +x nose, +y starboard, +z up) that the gear is bolted to: the Claw, design B5 of the
-  [ship gallery](#ship-gallery) (a round crescent hull open to the front, straight pincers, a dagger spike between
-  them, four spokes) with the player's rings at the origin. `pose()` returns a `ShipPose`
+- Hull: the ship is a real 3D mesh drawn like the cube enemy (`ShipHull`, [ship_hull.gd](../scripts/ship_hull.gd)):
+  the heavy cruiser ([heavy_cruiser.obj](../assets/meshes/heavy_cruiser.obj): an axe-head prow, swept wings, a stepped
+  deck up to a rear command tower), whose camera-facing feature edges glow through `MeshGlow.draw` (`GLOW`, the
+  cube's preset; faces are never drawn). `MESH_TO_SHIP` turns mesh axes into ship-local ones (+x nose, +y starboard,
+  +z up), `MESH_SCALE` sizes it, and `ShipPose.world_transform(HOVER_HEIGHT)` places it in the world, so it turns,
+  rolls and stretches with the ship; the gear is bolted to the same pose and the player's rings sit at the origin.
+  `pose()` returns a `ShipPose`
   ([ship_pose.gd](../scripts/ship_pose.gd)) combining `pos`, the heading (turns toward the move direction at
   `TURN_RATE`, keeps it when standing), the roll (the bank, which follows the turn speed, times `MAX_ROLL`), the
   stretch along the heading at speed (`STRETCH`) and `HULL_SCALE`. `ShipPose.project` rotates a 3D point by roll and
   heading and projects it to the screen with a slight perspective (`PERSPECTIVE`); `shade` dims strokes turned away
-  from the camera (underside, the lowered side). Turning thus shows the ship's sides and underside. The two inner
+  from the camera (underside, the lowered side); the gear's strokes use both. `world_transform(height)` is the same
+  rotation as a 3D transform for meshes (the hull). Turning thus shows the ship's sides and underside. The two inner
   rings stay flat and do not turn with it.
 - Gear layers: the player starts with the first `START_GEAR` presets (root script; for now 1, wings only) and sheds gear. A `GearLayer` ([gear_layer.gd](../scripts/gear_layer.gd))
   is a ship module that carries a `Weapon` of the preset's `"kind"` (`GearLayer.PRESETS`, innermost first): wings

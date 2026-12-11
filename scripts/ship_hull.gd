@@ -1,54 +1,24 @@
 class_name ShipHull
 extends RefCounted
-## The permanent ship body drawn under the gear: a neon wireframe in ship-local 3D units (+x nose, +y starboard,
-## +z up), projected through a `ShipPose`. The Claw (design B5 of the ship gallery): a round crescent hull around the
-## player's ring, open to the front, with straight pincers, a dagger spike between them and four spokes from the ring
-## to the hull. The ring sits at the origin (the hull keeps 9 units clear of it). The geometry is built
-## once per instance.
+## The permanent ship body drawn under the gear: the heavy cruiser mesh (an axe-head prow, swept wings, a stepped deck
+## up to a rear command tower), drawn like the cube enemy: only its feature edges that face the camera glow, as neon
+## light (`MeshGlow`); faces are never drawn. Placed through a `ShipPose`, so it turns, rolls and stretches with the
+## ship; the player's rings sit at the mesh origin.
 
 const COLOR := Color(0.75, 0.55, 1.0)
-const GLOW := {"brightness": 3.0, "core": 0.4, "reach": 18.0, "width": 1.0}   # As in the ship gallery.
+const GLOW := {"brightness": 4.0, "core": 1.5, "reach": 55.0}   # NeonLine.Style preset, as the cube's edges.
 
-## Centerline strokes, drawn once.
-const CENTER: Array = []
+# The mesh whose feature edges are the hull's light. Mesh space: nose -z, starboard +x, up +y (Godot's OBJ axes).
+const MESH := preload("res://assets/meshes/heavy_cruiser.obj")
+const MESH_SCALE := 10.0      # Ship-local units per mesh unit (the pose then scales units to px).
+const HOVER_HEIGHT := 8.0     # Px above the floor, so the keel stays over it.
+# Mesh axes to ship-local axes (+x nose, +y starboard, +z up): mesh x -> starboard, y -> up, z -> tail.
+const MESH_TO_SHIP := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0))
 
-## Starboard strokes (y >= 0): drawn as is and mirrored with y negated.
-const HALF: Array = [
-	# Outline, tail to tail: inner arc (r18, every 10 degrees), pincer up to its tip and back, outer arc (r28).
-	[Vector3(-18, 0, 0), Vector3(-17.7, 3.1, 0), Vector3(-16.9, 6.2, 0), Vector3(-15.6, 9, 0), Vector3(-13.8, 11.6, 0),
-		Vector3(-11.6, 13.8, 0), Vector3(-9, 15.6, 0), Vector3(-6.2, 16.9, 0), Vector3(-3.1, 17.7, 0),
-		Vector3(0, 18, 0), Vector3(3.1, 17.7, 0), Vector3(6.2, 16.9, 0), Vector3(9, 15.6, 0), Vector3(11.6, 13.8, 0),
-		Vector3(13.8, 11.6, 0), Vector3(14.7, 10.3, 0), Vector3(35, 8, 0), Vector3(22.9, 16.1, 0),
-		Vector3(21.4, 18, 0), Vector3(18, 21.4, 0), Vector3(14, 24.2, 0), Vector3(9.6, 26.3, 0), Vector3(4.9, 27.6, 0),
-		Vector3(0, 28, 0), Vector3(-4.9, 27.6, 0), Vector3(-9.6, 26.3, 0), Vector3(-14, 24.2, 0), Vector3(-18, 21.4, 0),
-		Vector3(-21.4, 18, 0), Vector3(-24.2, 14, 0), Vector3(-26.3, 9.6, 0), Vector3(-27.6, 4.9, 0),
-		Vector3(-28, 0, 0)],
-	# Dagger spike in front of the ring.
-	[Vector3(10, 0, 0), Vector3(16, 3, 0), Vector3(36, 0, 0)],
-	# Spokes from the ring to the inner arc.
-	[Vector3(0, 9, 0), Vector3(0, 18, 0)],
-	[Vector3(-7.8, 4.5, 0), Vector3(-15.6, 9, 0)],
-]
-
-var _glow := GlowStyles.style("player_claw", GLOW)
-var _strokes: Array[PackedVector3Array] = _build_strokes()
+var _glow := GlowStyles.style("player_hull", GLOW)
 
 
-## Draws the hull projected through `pose`; each stroke is dimmed by its depth.
+## Draws the hull placed by `pose`; `strength` scales the glow (dash boost, fading dash ghosts).
 func draw_glow(g: GlowCanvas, pose: ShipPose, strength := 1.0) -> void:
-	for stroke in _strokes:
-		NeonLine.halo(g, pose.project_points(stroke), COLOR, _glow, strength * pose.shade(stroke))
-
-
-static func _build_strokes() -> Array[PackedVector3Array]:
-	var result: Array[PackedVector3Array] = []
-	for stroke: Array in CENTER:
-		result.append(PackedVector3Array(stroke))
-	for stroke: Array in HALF:
-		var side := PackedVector3Array(stroke)
-		var mirrored := PackedVector3Array()
-		for p in side:
-			mirrored.append(Vector3(p.x, -p.y, p.z))
-		result.append(side)
-		result.append(mirrored)
-	return result
+	var mesh_to_ship := Transform3D(MESH_TO_SHIP.scaled(Vector3.ONE * MESH_SCALE), Vector3.ZERO)
+	MeshGlow.draw(g, MESH, pose.world_transform(HOVER_HEIGHT) * mesh_to_ship, COLOR, _glow, strength)
