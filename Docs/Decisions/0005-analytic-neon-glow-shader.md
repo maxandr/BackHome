@@ -7,7 +7,7 @@ result still had visible steps between the strokes. Tim Gott's "Neon Integrals" 
 shows that the light of a line segment hovering over a wall, with point-light falloff 1 / d², has a closed form.
 
 ## Decision
-- Maps set up their glow with `NeonLine.add_glow(root, draw_glow)`: it turns on HDR 2D for the viewport
+- Maps set up their glow with `NeonLine.add_glow(root, draw_glow, tonemap)` (`tonemap` is the shared material of `GlowStyles`): it turns on HDR 2D for the viewport
   (`use_hdr_2d`), adds the glow layer with [neon_glow.gdshader](../../shaders/neon_glow.gdshader) (`blend_add`) and
   a full-screen tone mapping pass ([neon_tonemap.gdshader](../../shaders/neon_tonemap.gdshader), exposure
   `1 - exp(-k x)` as in the article) on CanvasLayer `NeonLine.TONEMAP_LAYER`. Plain draw calls on the glow layer

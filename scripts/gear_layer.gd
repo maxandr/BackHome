@@ -51,7 +51,7 @@ const RECOIL := 5.0         # Px a hull module jumps back (a drone jumps out) at
 const DRONE_KICK_SCALE := 0.3   # Extra drone size at the moment of firing.
 const MUZZLE_OFFSET := 2.0
 
-static var _glow := GlowStyles.style("player_gear", GLOW)
+var _glow := GlowStyles.style("player_gear", GLOW)
 
 var color := Color.WHITE
 var hit_radius := 16.0   ## The player's hit radius while this is the outermost module.

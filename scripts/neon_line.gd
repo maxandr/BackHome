@@ -24,10 +24,6 @@ const BAND_SCALE := 0.25
 # Per-vertex across-the-line coordinate of a halo quad, encoded in alpha (see the shader): right side, then left.
 const QUAD_SIDES: Array[float] = [1.0, 1.0, 0.0, 0.0]
 
-## One tone mapping material shared by every map, so an exposure change applies everywhere.
-static var _tonemap: ShaderMaterial
-
-
 ## How a line glows. Preset keys:
 ## - `brightness`: light right over a long line (HDR: above 1 the core turns white in the tone mapping);
 ## - `core` (px): height of the light over the wall; smaller is a thinner, sharper core, larger a softer, wider one;
@@ -78,8 +74,9 @@ class HaloShape:
 
 ## Sets up neon glow for a map: turns on HDR 2D for its viewport, adds an additive glow layer behind `root` whose
 ## `draw` signal calls `draw_glow` (plain draw calls add as usual, halos are lit by the neon integral), and a
-## full-screen tone mapping pass on `TONEMAP_LAYER`. Returns the glow layer to draw on and queue redraws of.
-static func add_glow(root: Node2D, draw_glow: Callable) -> Node2D:
+## full-screen tone mapping pass on `TONEMAP_LAYER` that uses `tonemap`: one material shared by every map, so an
+## exposure change applies everywhere (`GlowStyles` owns it). Returns the glow layer to draw on and queue redraws of.
+static func add_glow(root: Node2D, draw_glow: Callable, tonemap: ShaderMaterial) -> Node2D:
 	root.get_viewport().use_hdr_2d = true
 	var glow := Node2D.new()
 	glow.show_behind_parent = true
@@ -92,25 +89,10 @@ static func add_glow(root: Node2D, draw_glow: Callable) -> Node2D:
 	var screen := ColorRect.new()
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.material = _tonemap_material()
+	screen.material = tonemap
 	layer.add_child(screen)
 	root.add_child(layer)
 	return glow
-
-
-static func exposure() -> float:
-	return _tonemap_material().get_shader_parameter("exposure")
-
-
-static func set_exposure(value: float) -> void:
-	_tonemap_material().set_shader_parameter("exposure", value)
-
-
-static func _tonemap_material() -> ShaderMaterial:
-	if _tonemap == null:
-		_tonemap = _shader_material(TONEMAP_SHADER)
-		_tonemap.set_shader_parameter("exposure", EXPOSURE)
-	return _tonemap
 
 
 static func _shader_material(shader: Shader) -> ShaderMaterial:

@@ -13,8 +13,8 @@ const CORE_LIGHTEN := 0.6
 const GLOW := {"brightness": 4.0, "core": 2.0, "reach": 30.0}        # NeonLine.Style presets.
 const CORE_GLOW := {"brightness": 6.0, "core": 1.0, "reach": 8.0}
 
-static var _glow := GlowStyles.style("weapon_laser", GLOW)
-static var _core_glow := GlowStyles.style("weapon_laser_core", CORE_GLOW)
+var _glow := GlowStyles.style("weapon_laser", GLOW)
+var _core_glow := GlowStyles.style("weapon_laser_core", CORE_GLOW)
 
 var beams := 2
 var sweep := 0.9             ## Angle swept by each beam, rad.
@@ -35,9 +35,13 @@ class Beam extends Projectile:
 	var _muzzle_radius: float
 	var _cooldowns: Dictionary[Dart, float] = {}
 	var _end: Vector2   # The beam's tip, clipped at the first wall.
+	var _glow: NeonLine.Style
+	var _core_glow: NeonLine.Style
 
 	func _init(start_origin: Vector2, muzzle_radius: float, from_angle: float, to_angle: float, sweep_time: float,
-			beam_length: float, hit_cooldown: float, beam_color: Color) -> void:
+			beam_length: float, hit_cooldown: float, beam_color: Color, glow: NeonLine.Style, core_glow: NeonLine.Style) -> void:
+		_glow = glow
+		_core_glow = core_glow
 		origin = start_origin
 		_muzzle_radius = muzzle_radius
 		_start_angle = from_angle
@@ -81,9 +85,9 @@ class Beam extends Projectile:
 	func draw_glow(ci: CanvasItem) -> void:
 		var k := clampf(minf(t / FADE_IN, (_duration - t) / FADE_OUT), 0.0, 1.0)
 		var line := PackedVector2Array([origin, _end])
-		NeonLine.halo(ci, line, color, LaserWeapon._glow, k)
-		NeonLine.halo(ci, line, color.lightened(CORE_LIGHTEN), LaserWeapon._core_glow, k)
-		NeonLine.halo(ci, NeonLine.circle_points(origin, FLARE_RADIUS * k, FLARE_SEGMENTS), color, LaserWeapon._core_glow, k)
+		NeonLine.halo(ci, line, color, _glow, k)
+		NeonLine.halo(ci, line, color.lightened(CORE_LIGHTEN), _core_glow, k)
+		NeonLine.halo(ci, NeonLine.circle_points(origin, FLARE_RADIUS * k, FLARE_SEGMENTS), color, _core_glow, k)
 
 	func _angle() -> float:
 		return lerpf(_start_angle, _end_angle, smoothstep(0.0, 1.0, t / _duration))
@@ -104,7 +108,7 @@ func fire(origin: Vector2, muzzle_radius: float, aim_dir: Vector2, _base_angle: 
 		var from_angle := aim_angle - direction * sweep * 0.5
 		var to_angle := aim_angle + direction * sweep * 0.5
 		var start := origin + Vector2.from_angle(from_angle) * muzzle_radius
-		var b := Beam.new(start, muzzle_radius, from_angle, to_angle, duration, length, hit_cooldown, color)
+		var b := Beam.new(start, muzzle_radius, from_angle, to_angle, duration, length, hit_cooldown, color, _glow, _core_glow)
 		b.leader = k == 0
 		result.append(b)
 	return result

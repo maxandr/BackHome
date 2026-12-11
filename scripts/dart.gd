@@ -43,11 +43,11 @@ const FLASH_WHITEN := 0.7
 const OUTLINE_GLOW := {"brightness": 4.0, "core": 1.5, "reach": 60.0}
 const SPINE_GLOW := {"brightness": 3.0, "core": 1.0, "reach": 30.0}
 
-static var _outline_glow := GlowStyles.style("dart_outline", OUTLINE_GLOW)
-static var _spine_glow := GlowStyles.style("dart_spine", SPINE_GLOW)
+var _outline_glow := GlowStyles.style("dart_outline", OUTLINE_GLOW)
+var _spine_glow := GlowStyles.style("dart_spine", SPINE_GLOW)
 ## NeonLine halo of the outline in local space (nose along +X). Every dart has the same rigid shape, so it is
 ## built once and drawn moved and turned to the dart.
-static var _local_halo: NeonLine.HaloShape
+var _local_halo: NeonLine.HaloShape
 
 var pos: Vector2
 var heading: float

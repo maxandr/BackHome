@@ -17,7 +17,7 @@ const COLOR := Color(1.0, 0.6, 0.2)
 
 const GLOW := {"brightness": 3.0, "core": 2.0, "reach": 36.0}   # NeonLine.Style preset.
 
-static var _glow := GlowStyles.style("arena_wall", GLOW)
+var _glow := GlowStyles.style("arena_wall", GLOW)
 
 
 ## One wall: the center line a-b, thickened by HALF_WIDTH.

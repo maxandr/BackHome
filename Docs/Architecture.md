@@ -24,7 +24,7 @@ Dependencies point one way: systems never call back into the root script's drawi
 - The `MapSwitcher` autoload ([map_switcher.gd](../scripts/map_switcher.gd)) switches maps on the `map_*` actions
   (numpad 1 — arena, numpad 2 — emotion lab, numpad 3 — family walk, numpad 4 — neon tunnel, numpad 5 — ship gallery) with `change_scene_to_file`; a switch reloads the map from scratch
   ([ADR 0004](Decisions/0004-map-switcher-autoload.md)). A new map is an entry in `MAPS` plus an Input Map action.
-- The `GlowTuner` autoload is on every map: a drawer for the neon glow values ([Rendering](#rendering)).
+- The `GlowStyles` autoload ([glow_styles.gd](../scripts/glow_styles.gd)) is the registry of glow styles and owns the shared tone mapping material; it is the only global state besides the other autoloads (no `static var` in the project). The `GlowTuner` autoload is on every map: a drawer for the neon glow values ([Rendering](#rendering)).
 - The `DebugControls` autoload ([debug_controls.gd](../scripts/debug_controls.gd), CanvasLayer 100) is on every map:
   the mouse wheel steps the game speed (`Engine.time_scale`, 0.05–8, actions `time_scale_up` / `time_scale_down`,
   wheel click `time_scale_reset` sets 1); Shift + wheel zooms the view about the screen center (`zoom_in` /
@@ -259,8 +259,8 @@ it; each bobs and sways with flickering exhaust. No gameplay, camera node or inp
   state `pos` and `dead` and `Dart.COLOR`. Tuning (size, hit radius, HP, speed ranges, colors) is `const`s in
   dart.gd.
 - Look: the same neon style as the family walk, through `NeonLine` ([neon_line.gd](../scripts/neon_line.gd)): hollow,
-  only light. The outline (`OUTLINE_GLOW`) is a halo built once in local space (static `_local_halo`, every dart
-  has the same rigid shape) and drawn with `draw_set_transform(pos, heading)`; the spine (`SPINE_GLOW`) whitens
+  only light. The outline (`OUTLINE_GLOW`) is a halo built once per dart in local space (`_local_halo`, the shape
+  is rigid) and drawn with `draw_set_transform(pos, heading)`; the spine (`SPINE_GLOW`) whitens
   with the hit flash.
 - Spawning (`_update_spawning`, `_spawn_dart`; `SPAWN_*` consts): the cap grows from 3 by one every 15 s up to 10;
   the interval shrinks from 2.4 s to 0.7 s. Darts enter `SPAWN_MARGIN` outside a random edge of the visible area
@@ -337,7 +337,7 @@ Everything is drawn with `CanvasItem` draw calls; there are no sprites (the only
   `BulletWeapon.GLOW` (style `arena_bullet`), `LaserWeapon.GLOW` / `CORE_GLOW` (`weapon_laser`, `weapon_laser_core`),
   `MissileWeapon.GLOW` / `BLAST_GLOW` (`weapon_missile`, `weapon_missile_blast`), `ArcWeapon.GLOW` / `CORE_GLOW`
   (`weapon_arc`, `weapon_arc_core`).
-- Styles come by name from `GlowStyles.style(name, PRESET)` ([glow_styles.gd](../scripts/glow_styles.gd)); values
+- Styles come by name from the `GlowStyles` autoload, `GlowStyles.style(name, PRESET)`, once per instance (a style registers when its first user is created) ([glow_styles.gd](../scripts/glow_styles.gd)); values
   saved in `data/glow_styles.cfg` override the const presets. The `GlowTuner` autoload
   ([glow_tuner.gd](../scripts/glow_tuner.gd)) is a drawer on the left (edge tab or F1, action
   `toggle_glow_tuner`, CanvasLayer 100) with live sliders for every registered style and the exposure, and a Save

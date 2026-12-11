@@ -23,8 +23,8 @@ const BOUNDS_MARGIN := 80.0
 const GLOW := {"brightness": 3.5, "core": 1.2, "reach": 22.0}         # NeonLine.Style presets.
 const BLAST_GLOW := {"brightness": 4.0, "core": 2.0, "reach": 36.0}
 
-static var _glow := GlowStyles.style("weapon_missile", GLOW)
-static var _blast_glow := GlowStyles.style("weapon_missile_blast", BLAST_GLOW)
+var _glow := GlowStyles.style("weapon_missile", GLOW)
+var _blast_glow := GlowStyles.style("weapon_missile_blast", BLAST_GLOW)
 
 var count := 5               ## Missiles per volley from one muzzle, evenly around its direction.
 
@@ -40,8 +40,13 @@ class Missile extends Projectile:
 	var exploding := false
 	var blast_time := 0.0
 	var _start: Vector2
+	var _glow: NeonLine.Style
+	var _blast_glow: NeonLine.Style
 
-	func _init(start: Vector2, launch_heading: float, missile_color: Color) -> void:
+	func _init(start: Vector2, launch_heading: float, missile_color: Color, glow: NeonLine.Style,
+			blast_glow: NeonLine.Style) -> void:
+		_glow = glow
+		_blast_glow = blast_glow
 		pos = start
 		prev_pos = start
 		_start = start
@@ -84,11 +89,11 @@ class Missile extends Projectile:
 		if exploding:
 			var k := clampf(blast_time / BLAST_TIME, 0.0, 1.0)
 			var radius := BLAST_RADIUS * (1.0 - (1.0 - k) * (1.0 - k))
-			NeonLine.halo(ci, NeonLine.circle_points(pos, radius, BLAST_SEGMENTS), color, MissileWeapon._blast_glow, 1.0 - k)
+			NeonLine.halo(ci, NeonLine.circle_points(pos, radius, BLAST_SEGMENTS), color, _blast_glow, 1.0 - k)
 			return
-		NeonLine.halo(ci, trail, color, MissileWeapon._glow, TRAIL_STRENGTH)
+		NeonLine.halo(ci, trail, color, _glow, TRAIL_STRENGTH)
 		var head := pos - Vector2.from_angle(heading) * HEAD_LENGTH
-		NeonLine.halo(ci, PackedVector2Array([head, pos]), color.lightened(0.5), MissileWeapon._glow)
+		NeonLine.halo(ci, PackedVector2Array([head, pos]), color.lightened(0.5), _glow)
 
 	func _touches_dart(darts: Array[Dart]) -> bool:
 		for d in darts:
@@ -115,7 +120,7 @@ func fire(origin: Vector2, muzzle_radius: float, _aim_dir: Vector2, base_angle: 
 	var result: Array[Projectile] = []
 	for i in count:
 		var angle := base_angle + TAU * i / count
-		var m := Missile.new(origin + Vector2.from_angle(angle) * muzzle_radius, angle, color)
+		var m := Missile.new(origin + Vector2.from_angle(angle) * muzzle_radius, angle, color, _glow, _blast_glow)
 		m.leader = i == 0
 		result.append(m)
 	return result

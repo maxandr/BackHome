@@ -165,7 +165,7 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(BG_COLOR)
 
 	# Additive HDR layer: the whole arena is drawn on it as neon light.
-	_glow = NeonLine.add_glow(self, _draw_glow)
+	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
 
 	_build_hud()
 	# Follows the player through an endless field (no outer border, only scattered walls); it also carries the screen shake.
@@ -390,7 +390,7 @@ func _update_ghosts(delta: float) -> void:
 func _draw_ghosts(ci: CanvasItem) -> void:
 	for g in _ghosts:
 		var k := g.life / DASH_GHOST_LIFE * g.strength * DASH_GHOST_BRIGHTNESS
-		ShipHull.draw_glow(ci, g.pose, k)
+		_player.hull.draw_glow(ci, g.pose, k)
 		for layer in g.layers:
 			layer.draw_glow(ci, g.pose, k)
 
@@ -438,7 +438,7 @@ func _on_player_hit() -> void:
 	_camera.shake(SHAKE_PLAYER_HIT)
 	_burst(_player.pos, Player.COLOR, PLAYER_HIT_BURST_COUNT, PLAYER_HIT_BURST_SPEED, PLAYER_HIT_BURST_SIZE)
 	var broken := _player.take_hit()
-	_player.flash_mood(Player.mood_fear, MOOD_FEAR_TIME)
+	_player.flash_mood(_player.mood_fear, MOOD_FEAR_TIME)
 	if broken != null:
 		_on_layer_dropped(broken, true)
 	elif not _player.is_alive():
@@ -457,7 +457,7 @@ func _on_layer_dropped(layer: GearLayer, broken: bool) -> void:
 	if broken:
 		_camera.shake(SHAKE_PLAYER_HIT)
 	else:
-		_player.flash_mood(Player.mood_anger, MOOD_ANGER_TIME)
+		_player.flash_mood(_player.mood_anger, MOOD_ANGER_TIME)
 
 
 func _game_over() -> void:
@@ -501,7 +501,7 @@ func _on_dart_hit(_d: Dart, hit_pos: Vector2, hit_color: Color) -> void:
 func _on_dart_killed(d: Dart, by_player: bool) -> void:
 	if by_player:
 		_score += KILL_SCORE
-		_player.flash_mood(Player.mood_joy, MOOD_JOY_TIME)
+		_player.flash_mood(_player.mood_joy, MOOD_JOY_TIME)
 	_camera.shake(SHAKE_KILL)
 	for p in d.outline_points():
 		_burst(p, Dart.COLOR, KILL_BURST_COUNT, KILL_BURST_SPEED, KILL_BURST_SIZE)

@@ -205,7 +205,7 @@ func _tinted(preset: Dictionary, color: Color) -> RingMood:
 
 func _build_glow_layer() -> void:
 	# Additive HDR layer for the halos, drawn behind the solid lines (as in the arena).
-	_glow = NeonLine.add_glow(self, _draw_glow)
+	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
 
 
 func _build_camera() -> void:

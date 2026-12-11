@@ -117,7 +117,7 @@ func _rebuild_rows() -> void:
 	for child in _rows.get_children():
 		child.queue_free()
 	_add_header("Tone mapping")
-	_add_slider("exposure", NeonLine.exposure(), EXPOSURE_RANGE, NeonLine.set_exposure)
+	_add_slider("exposure", GlowStyles.exposure(), EXPOSURE_RANGE, GlowStyles.set_exposure)
 	var styles := GlowStyles.registered()
 	for name in styles:
 		var style := styles[name]

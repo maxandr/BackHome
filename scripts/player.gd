@@ -62,19 +62,20 @@ const MOOD_BLEND_TIME := 0.2
 const GLOW := {"brightness": 4.0, "core": 1.5, "reach": 50.0}   # NeonLine.Style preset: the frame is only light.
 const CHARACTER_GLOW := {"brightness": 4.0, "core": 1.2, "reach": 24.0}
 
-static var _glow := GlowStyles.style("player", GLOW)
-static var _character_glow := GlowStyles.style("player_character", CHARACTER_GLOW)
+var _glow := GlowStyles.style("player", GLOW)
+var _character_glow := GlowStyles.style("player_character", CHARACTER_GLOW)
 
 ## Moods for the root's events; built once and shared.
-static var mood_fear := RingMood.new(RingMood.FEAR)
-static var mood_joy := RingMood.new(RingMood.JOY)
-static var mood_anger := RingMood.new(RingMood.ANGER)
-static var _mood_idle := RingMood.new(CHARACTER_IDLE)
+var mood_fear := RingMood.new(RingMood.FEAR)
+var mood_joy := RingMood.new(RingMood.JOY)
+var mood_anger := RingMood.new(RingMood.ANGER)
+var _mood_idle := RingMood.new(CHARACTER_IDLE)
 
 var pos: Vector2
 var lives := MAX_LIVES
 var invuln := INVULN_TIME
 var layers: Array[GearLayer] = []   ## Innermost first.
+var hull := ShipHull.new()
 var _core := BulletWeapon.new(CORE_WEAPON)
 var _mood := MoodBlend.new(_mood_idle, MOOD_BLEND_TIME)
 var _mood_timer := 0.0
@@ -289,7 +290,7 @@ func draw_glow(ci: CanvasItem) -> void:
 	NeonLine.halo(ci, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), FRAME_COLOR, _glow)
 	NeonLine.halo(ci, _character_points(), _mood.color(), _character_glow)
 	var ship := pose()
-	ShipHull.draw_glow(ci, ship, 1.0 + DASH_GLOW_BOOST * dash_strength())
+	hull.draw_glow(ci, ship, 1.0 + DASH_GLOW_BOOST * dash_strength())
 	for layer in layers:
 		layer.draw_glow(ci, ship)
 

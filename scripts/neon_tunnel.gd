@@ -116,7 +116,7 @@ func _ready() -> void:
 		_solids.append(_new_solid(lerpf(Z_NEAR, Z_FAR, (i + _rng.randf()) / SOLID_COUNT)))
 	for i in SPARK_COUNT:
 		_sparks.append(_new_spark(_rng.randf_range(Z_NEAR, Z_FAR)))
-	_glow = NeonLine.add_glow(self, _draw_glow)
+	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
 	_update_view(0.0)
 
 

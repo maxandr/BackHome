@@ -19,7 +19,7 @@ const NOD_BEND := 0.2               # Top shift toward the facing side at the bo
 const BEND_DROP := 0.4              # How much the bent top drops, relative to its sideways shift.
 const GRAVITY := 1400.0
 
-static var _glow := GlowStyles.style("toon_actor", GLOW)
+var _glow := GlowStyles.style("toon_actor", GLOW)
 
 var pos: Vector2                    ## Feet on the ground.
 var facing := 1.0                   ## 1 right, -1 left.

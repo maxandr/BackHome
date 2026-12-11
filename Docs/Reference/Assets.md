@@ -18,5 +18,5 @@
 |---|---|
 | [icon.svg](../../icon.svg) | Project and window icon (`config/icon`) |
 | [shaders/neon_glow.gdshader](../../shaders/neon_glow.gdshader) | Glow layer shader (`NeonLine.add_glow`): additive blend, `NeonLine` halo quads lit in HDR by the closed-form line-light integral ([ADR 0005](../Decisions/0005-analytic-neon-glow-shader.md)) |
-| [shaders/neon_tonemap.gdshader](../../shaders/neon_tonemap.gdshader) | Full-screen tone mapping (`1 - exp(-k x)`) of the HDR map, added by `NeonLine.add_glow`: hot neon cores turn white; its `exposure` is set by `NeonLine` |
+| [shaders/neon_tonemap.gdshader](../../shaders/neon_tonemap.gdshader) | Full-screen tone mapping (`1 - exp(-k x)`) of the HDR map, added by `NeonLine.add_glow` (material from `GlowStyles`): hot neon cores turn white; its `exposure` is set by `NeonLine` |
 | `data/glow_styles.cfg` | Glow values saved by the in-game glow tuner (one section per style name, `[tonemap]` exposure); overrides the const presets. Absent until the first Save ([ADR 0006](../Decisions/0006-in-game-glow-tuner.md)) |

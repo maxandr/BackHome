@@ -13,8 +13,8 @@ const FLASH_SEGMENTS := 12
 const GLOW := {"brightness": 4.0, "core": 1.5, "reach": 30.0}        # NeonLine.Style presets.
 const CORE_GLOW := {"brightness": 6.0, "core": 1.0, "reach": 8.0}
 
-static var _glow := GlowStyles.style("weapon_arc", GLOW)
-static var _core_glow := GlowStyles.style("weapon_arc_core", CORE_GLOW)
+var _glow := GlowStyles.style("weapon_arc", GLOW)
+var _core_glow := GlowStyles.style("weapon_arc_core", CORE_GLOW)
 
 var reach := 300.0           ## First jump, from the player.
 var chain := 4               ## Extra jumps.
@@ -29,8 +29,13 @@ class Arc extends Projectile:
 	var _jitter_timer := 0.0
 	var _points := PackedVector2Array()
 	var _struck := false
+	var _glow: NeonLine.Style
+	var _core_glow: NeonLine.Style
 
-	func _init(start: Vector2, chained: Array[Dart], arc_color: Color) -> void:
+	func _init(start: Vector2, chained: Array[Dart], arc_color: Color, glow: NeonLine.Style,
+			core_glow: NeonLine.Style) -> void:
+		_glow = glow
+		_core_glow = core_glow
 		nodes.append(start)
 		for d in chained:
 			nodes.append(d.pos)
@@ -65,10 +70,10 @@ class Arc extends Projectile:
 
 	func draw_glow(ci: CanvasItem) -> void:
 		var k := clampf(life / LIFE, 0.0, 1.0)
-		NeonLine.halo(ci, _points, color, ArcWeapon._glow, k)
-		NeonLine.halo(ci, _points, Color.WHITE, ArcWeapon._core_glow, k)
+		NeonLine.halo(ci, _points, color, _glow, k)
+		NeonLine.halo(ci, _points, Color.WHITE, _core_glow, k)
 		for i in range(1, nodes.size()):
-			NeonLine.halo(ci, NeonLine.circle_points(nodes[i], FLASH_RADIUS * k, FLASH_SEGMENTS), color, ArcWeapon._core_glow, k)
+			NeonLine.halo(ci, NeonLine.circle_points(nodes[i], FLASH_RADIUS * k, FLASH_SEGMENTS), color, _core_glow, k)
 
 	## The lightning stops at the first wall on its way: the path ends there and the darts beyond it are not hit.
 	func _cut_at_wall(walls: ArenaWalls) -> void:
@@ -111,6 +116,6 @@ func fire(origin: Vector2, muzzle_radius: float, _aim_dir: Vector2, _base_angle:
 			break
 		chained.append(next)
 	var start := origin + (first.pos - origin).normalized() * muzzle_radius
-	var arc := Arc.new(start, chained, color)
+	var arc := Arc.new(start, chained, color, _glow, _core_glow)
 	arc.leader = true
 	return [arc]

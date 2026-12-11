@@ -19,8 +19,8 @@ judged by eye, in motion.
 - Save writes all registered styles and the exposure to `data/glow_styles.cfg`
   (`ConfigFile`, one section per style name, `[tonemap]` for the exposure); styles of maps not loaded keep their
   saved values. On first use the registry loads the file, and saved values override the const presets.
-- The tone mapping material is shared by all maps (`NeonLine.exposure` / `set_exposure`, default
-  `NeonLine.EXPOSURE`).
+- `GlowStyles` is an autoload (no static state, so Godot frees the registry at exit). It owns the tone mapping material shared by all maps (`tonemap_material()`, `exposure()` / `set_exposure`, default
+  `NeonLine.EXPOSURE`), which maps pass to `NeonLine.add_glow`. A style registers when the first instance using it is created, so the tuner lists the styles of the elements created so far.
 
 ## Consequences
 - A saved value wins over its const: after saving, the const is only the fallback. To return to a const, delete its

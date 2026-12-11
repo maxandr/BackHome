@@ -304,7 +304,7 @@ func _ready() -> void:
 		var designs: Array = ROWS[row]
 		for column in designs.size():
 			_ships.append(_build_shape(designs[column], Vector2i(column, row)))
-	_glow = NeonLine.add_glow(self, _draw_glow)
+	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
 
 
 static func _build_shape(design: Dictionary, cell: Vector2i) -> ShipShape:

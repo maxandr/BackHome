@@ -3,8 +3,8 @@ extends RefCounted
 ## The permanent ship body drawn under the gear: a neon wireframe in ship-local 3D units (+x nose, +y starboard,
 ## +z up), projected through a `ShipPose`. The Claw (design B5 of the ship gallery): a round crescent hull around the
 ## player's ring, open to the front, with straight pincers, a dagger spike between them and four spokes from the ring
-## to the hull. The ring sits at the origin (the hull keeps 9 units clear of it). Static only: the geometry is built
-## once.
+## to the hull. The ring sits at the origin (the hull keeps 9 units clear of it). The geometry is built
+## once per instance.
 
 const COLOR := Color(0.75, 0.55, 1.0)
 const GLOW := {"brightness": 3.0, "core": 0.4, "reach": 18.0, "width": 1.0}   # As in the ship gallery.
@@ -30,12 +30,12 @@ const HALF: Array = [
 	[Vector3(-7.8, 4.5, 0), Vector3(-15.6, 9, 0)],
 ]
 
-static var _glow := GlowStyles.style("player_claw", GLOW)
-static var _strokes: Array[PackedVector3Array] = _build_strokes()
+var _glow := GlowStyles.style("player_claw", GLOW)
+var _strokes: Array[PackedVector3Array] = _build_strokes()
 
 
 ## Draws the hull projected through `pose`; each stroke is dimmed by its depth.
-static func draw_glow(ci: CanvasItem, pose: ShipPose, strength := 1.0) -> void:
+func draw_glow(ci: CanvasItem, pose: ShipPose, strength := 1.0) -> void:
 	for stroke in _strokes:
 		NeonLine.halo(ci, pose.project_points(stroke), COLOR, _glow, strength * pose.shade(stroke))
 

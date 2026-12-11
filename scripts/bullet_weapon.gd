@@ -11,7 +11,7 @@ const BOUNDS_MARGIN := 50.0
 
 const GLOW := {"brightness": 3.0, "core": 1.0, "reach": 24.0}   # NeonLine.Style preset.
 
-static var _glow := GlowStyles.style("arena_bullet", GLOW)
+var _glow := GlowStyles.style("arena_bullet", GLOW)
 
 var count := 1               ## Bullets per volley.
 var spread := 0.0            ## Total angle across the bullets, rad; TAU spreads them evenly around the circle.
@@ -27,8 +27,10 @@ class Bullet extends Projectile:
 	var life := LIFE
 	var _start: Vector2
 	var _spent := false
+	var _glow: NeonLine.Style
 
-	func _init(start: Vector2, dir: Vector2, bullet_color: Color) -> void:
+	func _init(start: Vector2, dir: Vector2, bullet_color: Color, glow: NeonLine.Style) -> void:
+		_glow = glow
 		pos = start
 		prev_pos = start
 		_start = start
@@ -64,7 +66,7 @@ class Bullet extends Projectile:
 
 	func draw_glow(ci: CanvasItem) -> void:
 		var tail := pos - vel.normalized() * TAIL
-		NeonLine.halo(ci, PackedVector2Array([tail, pos]), color, BulletWeapon._glow)
+		NeonLine.halo(ci, PackedVector2Array([tail, pos]), color, _glow)
 
 
 func fire(origin: Vector2, muzzle_radius: float, aim_dir: Vector2, base_angle: float,
@@ -73,7 +75,7 @@ func fire(origin: Vector2, muzzle_radius: float, aim_dir: Vector2, base_angle: f
 	var dirs := directions(aim_dir, base_angle)
 	for i in dirs.size():
 		var start := origin + dirs[i] * muzzle_radius + dirs[i].orthogonal() * lane_offset(i)
-		var b := Bullet.new(start, dirs[i], color)
+		var b := Bullet.new(start, dirs[i], color, _glow)
 		b.leader = i == 0
 		bullets.append(b)
 	return bullets
