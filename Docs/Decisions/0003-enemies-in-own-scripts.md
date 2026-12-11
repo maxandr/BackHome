@@ -1,5 +1,7 @@
 # 0003. Enemy types live in their own scripts
 
+> Partly superseded: the base class was extracted in [ADR 0008](0008-enemy-base-class.md).
+
 ## Context
 The root script held the snake class, its steering, damage, death effects and drawing next to the player,
 spawning and HUD code. Adding or reworking an enemy meant editing many places in one large file, and collision,

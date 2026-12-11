@@ -288,7 +288,8 @@ class ShipShape:
 	var cell := Vector2i.ZERO                    # (column, row).
 
 
-var _glow: Node2D
+var _glow: Node2D   ## The glow layer: redraw it each frame.
+var _glow_canvas: CanvasGlow
 var _hull_glow := GlowStyles.style("gallery_hull", HULL_GLOW)
 var _flame_glow := GlowStyles.style("gallery_flame", FLAME_GLOW)
 # The arena's player styles, so the ring looks and tunes the same as in the game.
@@ -305,6 +306,7 @@ func _ready() -> void:
 		for column in designs.size():
 			_ships.append(_build_shape(designs[column], Vector2i(column, row)))
 	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
+	_glow_canvas = CanvasGlow.new(_glow)
 
 
 static func _build_shape(design: Dictionary, cell: Vector2i) -> ShipShape:
@@ -356,15 +358,15 @@ func _draw_glow() -> void:
 	for ship in _ships:
 		var xf := _ship_transform(ship)
 		for stroke in ship.strokes:
-			NeonLine.halo(_glow, xf * stroke, ship.color, _hull_glow)
-		NeonLine.halo(_glow, xf * NeonLine.circle_points(ship.ring, RING_RADIUS, RING_SEGMENTS), Player.FRAME_COLOR,
+			NeonLine.halo(_glow_canvas, xf * stroke, ship.color, _hull_glow)
+		NeonLine.halo(_glow_canvas, xf * NeonLine.circle_points(ship.ring, RING_RADIUS, RING_SEGMENTS), Player.FRAME_COLOR,
 			_ring_glow)
-		NeonLine.halo(_glow, xf * NeonLine.circle_points(ship.ring, CORE_RADIUS, RING_SEGMENTS),
+		NeonLine.halo(_glow_canvas, xf * NeonLine.circle_points(ship.ring, CORE_RADIUS, RING_SEGMENTS),
 			Player.CHARACTER_IDLE["color"], _core_glow)
 		for e in ship.engines:
 			var flicker := 0.5 + 0.5 * sin(_time * FLAME_FLICKER + e.x * 3.1 + ship.cell.x)
 			var length := lerpf(FLAME_LENGTH.x, FLAME_LENGTH.y, flicker)
-			NeonLine.halo(_glow, PackedVector2Array([xf * e, xf * (e + Vector2(0, length))]), FLAME_COLOR,
+			NeonLine.halo(_glow_canvas, PackedVector2Array([xf * e, xf * (e + Vector2(0, length))]), FLAME_COLOR,
 				_flame_glow, 0.6 + 0.4 * flicker)
 
 

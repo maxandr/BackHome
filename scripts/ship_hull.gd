@@ -35,9 +35,9 @@ var _strokes: Array[PackedVector3Array] = _build_strokes()
 
 
 ## Draws the hull projected through `pose`; each stroke is dimmed by its depth.
-func draw_glow(ci: CanvasItem, pose: ShipPose, strength := 1.0) -> void:
+func draw_glow(g: GlowCanvas, pose: ShipPose, strength := 1.0) -> void:
 	for stroke in _strokes:
-		NeonLine.halo(ci, pose.project_points(stroke), COLOR, _glow, strength * pose.shade(stroke))
+		NeonLine.halo(g, pose.project_points(stroke), COLOR, _glow, strength * pose.shade(stroke))
 
 
 static func _build_strokes() -> Array[PackedVector3Array]:

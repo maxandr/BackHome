@@ -20,7 +20,7 @@ var beams := 2
 var sweep := 0.9             ## Angle swept by each beam, rad.
 var duration := 0.5          ## Seconds one sweep lasts.
 var length := 900.0
-var hit_cooldown := 0.12     ## A dart is hit by one beam at most once per this time.
+var hit_cooldown := 0.12     ## An enemy is hit by one beam at most once per this time.
 
 
 ## One sweeping beam; it follows the player through `set_anchor`.
@@ -33,7 +33,7 @@ class Beam extends Projectile:
 	var _length: float
 	var _cooldown: float
 	var _muzzle_radius: float
-	var _cooldowns: Dictionary[Dart, float] = {}
+	var _cooldowns: Dictionary[Enemy, float] = {}
 	var _end: Vector2   # The beam's tip, clipped at the first wall.
 	var _glow: NeonLine.Style
 	var _core_glow: NeonLine.Style
@@ -52,9 +52,9 @@ class Beam extends Projectile:
 		color = beam_color
 		_end = _tip()
 
-	func update(delta: float, darts: Array[Dart], walls: ArenaWalls) -> Array[Hit]:
+	func update(delta: float, enemies: Array[Enemy], walls: ArenaWalls) -> Array[Hit]:
 		t += delta
-		for d: Dart in _cooldowns.keys():
+		for d: Enemy in _cooldowns.keys():
 			_cooldowns[d] -= delta
 			if _cooldowns[d] <= 0.0 or d.dead:
 				_cooldowns.erase(d)
@@ -62,11 +62,11 @@ class Beam extends Projectile:
 		var tip := _tip()
 		var wall_hit := walls.segment_hit(origin, tip, 0.0)
 		_end = wall_hit if wall_hit != Vector2.INF else tip
-		for d in darts:
+		for d in enemies:
 			if d.dead or _cooldowns.has(d) or not d.hits_segment(origin, _end, WIDTH):
 				continue
 			var hit := Hit.new()
-			hit.dart = d
+			hit.enemy = d
 			hit.pos = Geometry2D.get_closest_point_to_segment(d.pos, origin, _end)
 			hit.color = color
 			hits.append(hit)
@@ -82,12 +82,12 @@ class Beam extends Projectile:
 	func set_anchor(pos: Vector2) -> void:
 		origin = pos + _dir() * _muzzle_radius
 
-	func draw_glow(ci: CanvasItem) -> void:
+	func draw_glow(g: GlowCanvas) -> void:
 		var k := clampf(minf(t / FADE_IN, (_duration - t) / FADE_OUT), 0.0, 1.0)
 		var line := PackedVector2Array([origin, _end])
-		NeonLine.halo(ci, line, color, _glow, k)
-		NeonLine.halo(ci, line, color.lightened(CORE_LIGHTEN), _core_glow, k)
-		NeonLine.halo(ci, NeonLine.circle_points(origin, FLARE_RADIUS * k, FLARE_SEGMENTS), color, _core_glow, k)
+		NeonLine.halo(g, line, color, _glow, k)
+		NeonLine.halo(g, line, color.lightened(CORE_LIGHTEN), _core_glow, k)
+		NeonLine.halo(g, NeonLine.circle_points(origin, FLARE_RADIUS * k, FLARE_SEGMENTS), color, _core_glow, k)
 
 	func _angle() -> float:
 		return lerpf(_start_angle, _end_angle, smoothstep(0.0, 1.0, t / _duration))
@@ -100,7 +100,7 @@ class Beam extends Projectile:
 
 
 func fire(origin: Vector2, muzzle_radius: float, aim_dir: Vector2, _base_angle: float,
-		_darts: Array[Dart]) -> Array[Projectile]:
+		_enemies: Array[Enemy]) -> Array[Projectile]:
 	var result: Array[Projectile] = []
 	var aim_angle := aim_dir.angle()
 	for k in beams:

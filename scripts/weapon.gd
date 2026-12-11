@@ -30,13 +30,13 @@ func tick(delta: float, has_target: bool) -> bool:
 	return false
 
 
-## Whether a volley makes sense now (a weapon with a limited reach needs a dart in it).
-func can_fire(_origin: Vector2, _darts: Array[Dart]) -> bool:
+## Whether a volley makes sense now (a weapon with a limited reach needs an enemy in it).
+func can_fire(_origin: Vector2, _enemies: Array[Enemy]) -> bool:
 	return true
 
 
 ## The projectiles of one volley fired from `origin`, starting `muzzle_radius` away. `aim_dir` is the (led)
 ## direction to the target, `base_angle` the muzzle's firing direction.
 func fire(_origin: Vector2, _muzzle_radius: float, _aim_dir: Vector2, _base_angle: float,
-		_darts: Array[Dart]) -> Array[Projectile]:
+		_enemies: Array[Enemy]) -> Array[Projectile]:
 	return []

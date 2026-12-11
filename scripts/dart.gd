@@ -1,7 +1,7 @@
 class_name Dart
-extends RefCounted
-## Dart enemy: an arrowhead that circles the player and periodically dives in.
-## Plain data class (ADR 0001, ADR 0003): it updates, collides and draws itself through a passed CanvasItem
+extends Enemy
+## Dart enemy (an `Enemy`): an arrowhead that circles the player and periodically dives in.
+## Plain data class (ADR 0001, ADR 0003): it updates, collides and draws itself through a passed GlowCanvas
 ## and knows nothing about the root script, the scene tree or the viewport.
 
 const COLOR := Color(1.0, 0.1, 0.28)
@@ -49,22 +49,17 @@ var _spine_glow := GlowStyles.style("dart_spine", SPINE_GLOW)
 ## built once and drawn moved and turned to the dart.
 var _local_halo: NeonLine.HaloShape
 
-var pos: Vector2
-var heading: float
-var speed: float
 var turn_rate: float
 var orbit_angle: float
 var orbit_speed: float
 var orbit_radius: float
 var phase: float
 var time: float
-var hp := MAX_HP
-var flash := 0.0
-var dead := false
 
 
 func _init(start: Vector2, start_heading: float, speed_bonus: float) -> void:
 	pos = start
+	hp = MAX_HP
 	heading = start_heading
 	speed = randf_range(SPEED_MIN, SPEED_MAX) + speed_bonus
 	turn_rate = randf_range(TURN_RATE_MIN, TURN_RATE_MAX)
@@ -77,7 +72,7 @@ func _init(start: Vector2, start_heading: float, speed_bonus: float) -> void:
 
 func update(delta: float, player_pos: Vector2) -> void:
 	time += delta
-	flash = maxf(0.0, flash - delta * FLASH_DECAY)
+	_decay_flash(delta, FLASH_DECAY)
 	orbit_angle += orbit_speed * delta
 
 	# Circle around the player, periodically tightening the orbit to dive in.
@@ -85,44 +80,6 @@ func update(delta: float, player_pos: Vector2) -> void:
 	var target := player_pos + Vector2.from_angle(orbit_angle) * orbit_radius * dive
 	heading = rotate_toward(heading, (target - pos).angle(), turn_rate * delta)
 	pos += velocity() * delta
-
-
-func velocity() -> Vector2:
-	return Vector2.from_angle(heading) * speed
-
-
-func overlaps_circle(center: Vector2, radius: float) -> bool:
-	var reach := HIT_RADIUS + radius
-	return pos.distance_squared_to(center) < reach * reach
-
-
-## Swept test: true if the segment from `from` to `to`, thickened by `radius`, touches the dart.
-func hits_segment(from: Vector2, to: Vector2, radius: float) -> bool:
-	var closest := Geometry2D.get_closest_point_to_segment(pos, from, to)
-	return pos.distance_to(closest) < HIT_RADIUS + radius
-
-
-## Moves to `new_pos` (pushed out of a wall) and reflects the heading off the wall's `normal`, unless it already
-## points away from the wall.
-func bounce(new_pos: Vector2, normal: Vector2) -> void:
-	pos = new_pos
-	var dir := Vector2.from_angle(heading)
-	if dir.dot(normal) < 0.0:
-		heading = dir.bounce(normal).angle()
-
-
-## Applies one hit of `damage` hp; returns true if this hit killed the dart.
-func take_hit(damage := 1) -> bool:
-	hp -= damage
-	flash = 1.0
-	if hp <= 0:
-		dead = true
-		return true
-	return false
-
-
-func kill() -> void:
-	dead = true
 
 
 ## World-space polygon of the dart (open: the first point is not repeated).
@@ -134,17 +91,17 @@ func outline_points() -> PackedVector2Array:
 
 
 ## The dart is only light: its outline and spine glow on the glow layer.
-func draw_glow(ci: CanvasItem) -> void:
+func draw_glow(g: GlowCanvas) -> void:
 	if _local_halo == null:
 		var local := PackedVector2Array()
 		for p in SHAPE:
 			local.append(p * DART_SIZE)
 		_local_halo = NeonLine.halo_shape(_closed(local), _outline_glow)
-	ci.draw_set_transform(pos, heading)
-	NeonLine.draw_halo(ci, _local_halo, _outline_color(), _outline_glow)
-	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+	g.set_transform(Transform2D(heading, pos))
+	NeonLine.draw_halo(g, _local_halo, _outline_color(), _outline_glow)
+	g.set_transform(Transform2D.IDENTITY)
 	var spine := PackedVector2Array([_to_world(SHAPE[NOTCH_INDEX]), _to_world(SPINE_TIP)])
-	NeonLine.halo(ci, spine, SPINE_COLOR.lerp(Color.WHITE, flash), _spine_glow)
+	NeonLine.halo(g, spine, SPINE_COLOR.lerp(Color.WHITE, flash), _spine_glow)
 
 
 func _outline_color() -> Color:
@@ -159,3 +116,11 @@ func _closed(points: PackedVector2Array) -> PackedVector2Array:
 	var closed := points.duplicate()
 	closed.append(points[0])
 	return closed
+
+
+func hit_radius() -> float:
+	return HIT_RADIUS
+
+
+func color() -> Color:
+	return COLOR

@@ -2,7 +2,7 @@ class_name Player
 extends RefCounted
 ## Player: a blue frame ring around a small character ring (it shows moods), gear modules on a 3D wireframe ship hull
 ## that turns, rolls and stretches with movement (each module fires its own kind of weapon, the core fires plain bullets), lives,
-## a forward dash that rams darts (and shields the ship while it is strong), and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
+## a forward dash that rams enemies (and shields the ship while it is strong), and a blink while invulnerable. Every layer adds weight (slower) and size (a bigger hit radius): shedding gear
 ## makes the player smaller and faster but weaker.
 ## Plain data class (ADR 0001): it gets its input direction, bounds and target state as arguments
 ## and knows nothing about the root script, the scene tree, the viewport or the enemies.
@@ -46,9 +46,9 @@ const DASH_COOLDOWN := 0.7         # s between dashes.
 const BLOCKED_EPSILON := 0.01      # px: a move shorter than asked by more than this was blocked by a wall.
 const DASH_STRETCH := 1.5         # Extra stretch target at the dash's peak speed.
 const DASH_GLOW_BOOST := 1.5       # The hull glows this much brighter (times the dash strength) while dashing.
-# Ramming: while the dash is at least this strong the ship cannot be hit and damages every dart it touches.
+# Ramming: while the dash is at least this strong the ship cannot be hit and damages every enemy it touches.
 const DASH_RAM_MIN_STRENGTH := 0.25
-const DASH_RAM_DAMAGE := 2         # Dart hp taken by one ram (once per dart per dash).
+const DASH_RAM_DAMAGE := 2         # Enemy hp taken by one ram (once per enemy per dash).
 const DASH_RAM_REACH := 6.0        # Px added to the hit radius for the ram test.
 const CORE_WEAPON :={"interval": FIRE_INTERVAL, "count": 1, "spread": 0.0, "aimed": true, "color": COLOR}
 
@@ -104,7 +104,7 @@ func can_be_hit() -> bool:
 	return is_alive() and invuln <= 0.0 and not is_ramming()
 
 
-## True while the dash is strong enough to ram darts (and shield the ship from them).
+## True while the dash is strong enough to ram enemies (and shield the ship from them).
 func is_ramming() -> bool:
 	return is_alive() and dash_strength() >= DASH_RAM_MIN_STRENGTH
 
@@ -238,18 +238,18 @@ func _update_dash(delta: float) -> void:
 
 ## Advances every weapon and returns the projectiles due this frame (the core and each layer fire independently;
 ## a layer fires one volley from each of its muzzles). `aim_dir` is only used when `has_target` is true; a weapon
-## with a limited reach also needs a dart in reach of one muzzle (`can_fire`). A layer that fires recoils (`on_fired`).
-func fire(delta: float, aim_dir: Vector2, has_target: bool, darts: Array[Dart]) -> Array[Projectile]:
+## with a limited reach also needs an enemy in reach of one muzzle (`can_fire`). A layer that fires recoils (`on_fired`).
+func fire(delta: float, aim_dir: Vector2, has_target: bool, enemies: Array[Enemy]) -> Array[Projectile]:
 	var volleys: Array[Projectile] = []
-	if _core.tick(delta, has_target and _core.can_fire(pos, darts)):
-		volleys.append_array(_core.fire(pos, RADIUS + MUZZLE_OFFSET, aim_dir, 0.0, darts))
+	if _core.tick(delta, has_target and _core.can_fire(pos, enemies)):
+		volleys.append_array(_core.fire(pos, RADIUS + MUZZLE_OFFSET, aim_dir, 0.0, enemies))
 	var ship := pose()
 	for layer in layers:
 		var muzzles := layer.muzzle_frames(ship)
-		var ready := muzzles.any(func(m: Transform2D) -> bool: return layer.weapon.can_fire(m.origin, darts))
+		var ready := muzzles.any(func(m: Transform2D) -> bool: return layer.weapon.can_fire(m.origin, enemies))
 		if layer.weapon.tick(delta, has_target and ready):
 			for m in muzzles:
-				volleys.append_array(layer.weapon.fire(m.origin, GearLayer.MUZZLE_OFFSET, aim_dir, m.get_rotation(), darts))
+				volleys.append_array(layer.weapon.fire(m.origin, GearLayer.MUZZLE_OFFSET, aim_dir, m.get_rotation(), enemies))
 			layer.on_fired()
 	return volleys
 
@@ -284,15 +284,15 @@ func _update_mood(delta: float) -> void:
 
 
 ## Draws the neon glow of the frame, the character and the layers; draw it on the glow layer.
-func draw_glow(ci: CanvasItem) -> void:
+func draw_glow(g: GlowCanvas) -> void:
 	if not _visible():
 		return
-	NeonLine.halo(ci, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), FRAME_COLOR, _glow)
-	NeonLine.halo(ci, _character_points(), _mood.color(), _character_glow)
+	NeonLine.halo(g, NeonLine.circle_points(pos, RADIUS, RING_SEGMENTS), FRAME_COLOR, _glow)
+	NeonLine.halo(g, _character_points(), _mood.color(), _character_glow)
 	var ship := pose()
-	hull.draw_glow(ci, ship, 1.0 + DASH_GLOW_BOOST * dash_strength())
+	hull.draw_glow(g, ship, 1.0 + DASH_GLOW_BOOST * dash_strength())
 	for layer in layers:
-		layer.draw_glow(ci, ship)
+		layer.draw_glow(g, ship)
 
 
 ## The character's outline: a ring sampled with the mood's offsets, scaled down for the small ring.

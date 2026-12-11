@@ -1,5 +1,5 @@
-extends Node2D
-## Neon arena: a small neon ring auto-fires at flying neon darts.
+extends Node3D
+## Neon arena: a small neon ring auto-fires at flying neon enemies.
 ## Move: WASD / arrows / gamepad. Drop the outermost gear layer: Q / gamepad LB. Dash forward: Shift / gamepad RB. Restart after game over: R, Enter, Space, click or gamepad A / Start.
 ## Bindings are Input Map actions in project.godot (ADR 0002); their names are in InputActions.
 
@@ -14,7 +14,7 @@ const RING_SEGMENTS := 48
 const CAMERA_ZOOM := 0.5             # The arena's base view: zoomed out to see more around the ship.
 
 # --- Neon glow of each element (NeonLine.Style presets: brightness, core px, reach px, optional fade) ---
-# Everything in the arena is only light on the glow layer; the player and darts keep their presets in their scripts.
+# Everything in the arena is only light on the glow layer; the player and enemies keep their presets in their scripts.
 const GRID_GLOW := {"brightness": 0.08, "core": 0.8, "reach": 12.0}
 const PARTICLE_GLOW := {"brightness": 4.0, "core": 1.0, "reach": 18.0}   # Times the particle's remaining life.
 const RING_GLOW := {"brightness": 3.0, "core": 2.0, "reach": 40.0}       # Times the ring's remaining life.
@@ -92,6 +92,8 @@ const SPAWN_INTERVAL_MIN := 0.7
 const SPAWN_INTERVAL_DECAY := 0.02
 const SPAWN_SPEED_BONUS_RATE := 0.8
 const SPAWN_SPEED_BONUS_MAX := 60.0
+const CUBE_SPAWN_AFTER := 0.0     # Cubes join the darts after this many seconds (0: from the start)...
+const CUBE_SPAWN_CHANCE := 0.3    # ...and make up this share of the spawns.
 
 
 class DroppedLayer:
@@ -133,7 +135,7 @@ class Ring:
 	var color: Color
 
 
-var _glow: Node2D
+var _world_glow: WorldGlow   ## The arena's light as one mesh over the ground, rebuilt each frame.
 var _camera: FollowCamera
 var _grid_glow := GlowStyles.style("arena_grid", GRID_GLOW)
 var _particle_glow := GlowStyles.style("arena_particle", PARTICLE_GLOW)
@@ -142,7 +144,7 @@ var _trail_glow := GlowStyles.style("arena_dash_trail", DASH_TRAIL_GLOW)
 var _score_label: Label
 var _center_label: Label
 
-var _darts: Array[Dart] = []
+var _enemies: Array[Enemy] = []
 var _projectiles: Array[Projectile] = []
 var _particles: Array[Particle] = []
 var _rings: Array[Ring] = []
@@ -151,7 +153,7 @@ var _trails: Array[DashTrail] = []
 var _ghosts: Array[DashGhost] = []
 var _ghost_timer := 0.0
 var _dash_snapped := true   ## False from a dash press until its wind-up ends.
-var _rammed: Array[Dart] = []   ## Darts already hit by the current dash (a dash rams each dart once).
+var _rammed: Array[Enemy] = []   ## Enemies already hit by the current dash (a dash rams each enemy once).
 var _ram_from := Vector2.ZERO   ## Player position at the start of the frame: the ram test sweeps from here.
 
 var _player: Player
@@ -162,16 +164,32 @@ var _spawn_timer := SPAWN_FIRST_DELAY
 
 
 func _ready() -> void:
-	RenderingServer.set_default_clear_color(BG_COLOR)
-
-	# Additive HDR layer: the whole arena is drawn on it as neon light.
-	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
+	_build_world()
 
 	_build_hud()
 	# Follows the player through an endless field (no outer border, only scattered walls); it also carries the screen shake.
 	_camera = FollowCamera.new(_view_rect().get_center(), CAMERA_ZOOM)
 	add_child(_camera)
 	_reset()
+
+
+## The rendering infrastructure (ADR 0009): an HDR viewport, a linear environment, the camera that follows the 2D view,
+## the glow mesh and the tone mapping pass. The whole arena is neon light on that mesh.
+func _build_world() -> void:
+	get_viewport().use_hdr_2d = true
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = BG_COLOR
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+	var view_camera := ViewCamera3D.new()
+	add_child(view_camera)
+	view_camera.make_current()
+	_world_glow = WorldGlow.new(self)
+	NeonLine.add_tonemap(self, GlowStyles.tonemap_material())
 
 
 func _build_hud() -> void:
@@ -202,7 +220,7 @@ func _style_label(label: Label, color: Color, font_size: int) -> void:
 
 
 func _reset() -> void:
-	_darts.clear()
+	_enemies.clear()
 	_projectiles.clear()
 	_particles.clear()
 	_rings.clear()
@@ -243,19 +261,21 @@ func _process(delta: float) -> void:
 	_update_player(delta)
 	if _player.is_alive():
 		_update_spawning(delta)
-	for d in _darts:
+	for d in _enemies:
 		d.update(delta, _player.pos)
-	_bounce_darts_off_walls()
+	_bounce_enemies_off_walls()
 	_update_projectiles(delta)
 	_remove_spent_projectiles()
 	_check_dash_rams()
 	_check_player_hits()
 	_update_effects(delta)
-	_remove_dead_darts()
-
+	_remove_dead_enemies()
 
 	_score_label.text = "SCORE  %d      LIVES  %d      GEAR  %d" % [_score, _player.lives, _player.layers.size()]
-	_glow.queue_redraw()
+	_world_glow.begin()
+	_world_glow.view_origin = ViewCamera3D.eye_for(_view_rect())
+	_draw_glow(_world_glow)
+	_world_glow.commit()
 
 
 # --- Player ---------------------------------------------------------------
@@ -273,7 +293,7 @@ func _update_player(delta: float) -> void:
 	var aim_dir := Vector2.ZERO
 	if target != null:
 		aim_dir = (_predict_position(target) - _player.pos).normalized()
-	for p in _player.fire(delta, aim_dir, target != null, _darts):
+	for p in _player.fire(delta, aim_dir, target != null, _enemies):
 		_launch(p)
 
 
@@ -288,16 +308,16 @@ func _on_dash() -> void:
 	_extend_trail()
 
 
-## While the dash rams, every dart touched by the ship's path this frame takes the ram damage, once per dash.
-## The path is swept, so a fast dash cannot skip a dart between two frames.
+## While the dash rams, every enemy touched by the ship's path this frame takes the ram damage, once per dash.
+## The path is swept, so a fast dash cannot skip an enemy between two frames.
 func _check_dash_rams() -> void:
 	if not _player.is_ramming():
 		return
-	for d in _darts:
+	for d in _enemies:
 		if d.dead or _rammed.has(d) or not d.hits_segment(_ram_from, _player.pos, _player.ram_radius()):
 			continue
 		_rammed.append(d)
-		_damage_dart(d, d.pos, Player.COLOR, Player.DASH_RAM_DAMAGE)
+		_damage_enemy(d, d.pos, Player.COLOR, Player.DASH_RAM_DAMAGE)
 
 
 ## Fires the dash's bang once, on the frame its wind-up ends and the ship snaps to full speed.
@@ -353,11 +373,11 @@ func _update_trails(delta: float) -> void:
 
 ## Each segment glows by the remaining life of its newer end, so the trail fades from the far end, and by the dash
 ## strength it was dropped at, so it is brightest where the dash began.
-func _draw_trails(ci: CanvasItem) -> void:
+func _draw_trails(g: GlowCanvas) -> void:
 	for t in _trails:
 		for j in range(1, t.points.size()):
 			var k := (1.0 - t.ages[j] / DASH_TRAIL_LIFE) * (1.0 - DASH_TRAIL_FADE * (1.0 - t.strengths[j]))
-			NeonLine.halo(ci, PackedVector2Array([t.points[j - 1], t.points[j]]), Player.COLOR, _trail_glow, k)
+			NeonLine.halo(g, PackedVector2Array([t.points[j - 1], t.points[j]]), Player.COLOR, _trail_glow, k)
 
 
 ## Leaves an afterimage of the ship every DASH_GHOST_INTERVAL while the dash is strong (not yet during the first
@@ -387,12 +407,12 @@ func _update_ghosts(delta: float) -> void:
 			_ghosts.remove_at(i)
 
 
-func _draw_ghosts(ci: CanvasItem) -> void:
-	for g in _ghosts:
-		var k := g.life / DASH_GHOST_LIFE * g.strength * DASH_GHOST_BRIGHTNESS
-		_player.hull.draw_glow(ci, g.pose, k)
-		for layer in g.layers:
-			layer.draw_glow(ci, g.pose, k)
+func _draw_ghosts(canvas: GlowCanvas) -> void:
+	for ghost in _ghosts:
+		var k := ghost.life / DASH_GHOST_LIFE * ghost.strength * DASH_GHOST_BRIGHTNESS
+		_player.hull.draw_glow(canvas, ghost.pose, k)
+		for layer in ghost.layers:
+			layer.draw_glow(canvas, ghost.pose, k)
 
 
 ## Adds a fresh projectile; the first one of a volley makes the muzzle burst.
@@ -402,11 +422,11 @@ func _launch(p: Projectile) -> void:
 		_burst(p.muzzle_pos(), p.color, MUZZLE_BURST_COUNT, MUZZLE_BURST_SPEED, MUZZLE_BURST_SIZE)
 
 
-func _find_target() -> Dart:
+func _find_target() -> Enemy:
 	var screen := _view_rect().grow(-TARGET_SCREEN_INSET)
-	var best: Dart = null
+	var best: Enemy = null
 	var best_dist := INF
-	for d in _darts:
+	for d in _enemies:
 		if not screen.has_point(d.pos):
 			continue
 		var dist := d.pos.distance_squared_to(_player.pos)
@@ -416,7 +436,7 @@ func _find_target() -> Dart:
 	return best
 
 
-func _predict_position(d: Dart) -> Vector2:
+func _predict_position(d: Enemy) -> Vector2:
 	var t := d.pos.distance_to(_player.pos) / BulletWeapon.SPEED
 	return d.pos + d.velocity() * t
 
@@ -424,12 +444,12 @@ func _predict_position(d: Dart) -> Vector2:
 func _check_player_hits() -> void:
 	if not _player.can_be_hit():
 		return
-	for d in _darts:
+	for d in _enemies:
 		if d.dead:
 			continue
 		if d.overlaps_circle(_player.pos, _player.hit_radius()):
 			d.kill()
-			_on_dart_killed(d, false)
+			_on_enemy_killed(d, false)
 			_on_player_hit()
 			return
 
@@ -472,14 +492,15 @@ func _game_over() -> void:
 
 func _update_spawning(delta: float) -> void:
 	_spawn_timer -= delta
-	var max_darts := mini(SPAWN_BASE_CAP + int(_time / SPAWN_CAP_STEP_TIME), SPAWN_MAX_CAP)
-	if _spawn_timer <= 0.0 and _darts.size() < max_darts:
-		_spawn_dart()
+	var max_enemies := mini(SPAWN_BASE_CAP + int(_time / SPAWN_CAP_STEP_TIME), SPAWN_MAX_CAP)
+	if _spawn_timer <= 0.0 and _enemies.size() < max_enemies:
+		_spawn_enemy()
 		_spawn_timer = maxf(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_START - _time * SPAWN_INTERVAL_DECAY)
 
 
-## Spawns just outside the visible area, whatever the zoom, heading for its center.
-func _spawn_dart() -> void:
+## Spawns a dart (or, with CUBE_SPAWN_CHANCE once CUBE_SPAWN_AFTER has passed, a cube) just outside the visible area, whatever the zoom,
+## heading for its center.
+func _spawn_enemy() -> void:
 	var view := _view_rect().grow(SPAWN_MARGIN)
 	var start: Vector2
 	match randi() % 4:
@@ -489,40 +510,43 @@ func _spawn_dart() -> void:
 		_: start = Vector2(view.end.x, randf_range(view.position.y, view.end.y))
 	var heading := (view.get_center() - start).angle()
 	var speed_bonus := minf(_time * SPAWN_SPEED_BONUS_RATE, SPAWN_SPEED_BONUS_MAX)
-	_darts.append(Dart.new(start, heading, speed_bonus))
+	if _time >= CUBE_SPAWN_AFTER and randf() < CUBE_SPAWN_CHANCE:
+		_enemies.append(Cube.new(start, heading, speed_bonus))
+	else:
+		_enemies.append(Dart.new(start, heading, speed_bonus))
 
 
-func _on_dart_hit(_d: Dart, hit_pos: Vector2, hit_color: Color) -> void:
+func _on_enemy_hit(d: Enemy, hit_pos: Vector2, hit_color: Color) -> void:
 	_score += HIT_SCORE
-	_burst(hit_pos, Dart.COLOR, HIT_BURST_COUNT, HIT_BURST_SPEED, HIT_BURST_SIZE)
+	_burst(hit_pos, d.color(), HIT_BURST_COUNT, HIT_BURST_SPEED, HIT_BURST_SIZE)
 	_burst(hit_pos, hit_color, HIT_SPARK_COUNT, HIT_SPARK_SPEED, HIT_SPARK_SIZE)
 
 
-func _on_dart_killed(d: Dart, by_player: bool) -> void:
+func _on_enemy_killed(d: Enemy, by_player: bool) -> void:
 	if by_player:
 		_score += KILL_SCORE
 		_player.flash_mood(_player.mood_joy, MOOD_JOY_TIME)
 	_camera.shake(SHAKE_KILL)
 	for p in d.outline_points():
-		_burst(p, Dart.COLOR, KILL_BURST_COUNT, KILL_BURST_SPEED, KILL_BURST_SIZE)
+		_burst(p, d.color(), KILL_BURST_COUNT, KILL_BURST_SPEED, KILL_BURST_SIZE)
 	_burst(d.pos, Color.WHITE, KILL_FLASH_COUNT, KILL_FLASH_SPEED, KILL_FLASH_SIZE)
-	_add_ring(d.pos, Dart.COLOR, KILL_RING_RADIUS, KILL_RING_LIFE)
+	_add_ring(d.pos, d.color(), KILL_RING_RADIUS, KILL_RING_LIFE)
 
 
-## Darts cannot fly through walls: a dart pushed out of a wall turns away from it.
-func _bounce_darts_off_walls() -> void:
-	for d in _darts:
+## Enemies cannot fly through walls: an enemy pushed out of a wall turns away from it.
+func _bounce_enemies_off_walls() -> void:
+	for d in _enemies:
 		if d.dead:
 			continue
-		var fixed := _walls.resolve_circle(d.pos, Dart.HIT_RADIUS)
+		var fixed := _walls.resolve_circle(d.pos, d.hit_radius())
 		if fixed != d.pos:
 			d.bounce(fixed, (fixed - d.pos).normalized())
 
 
-func _remove_dead_darts() -> void:
-	for i in range(_darts.size() - 1, -1, -1):
-		if _darts[i].dead:
-			_darts.remove_at(i)
+func _remove_dead_enemies() -> void:
+	for i in range(_enemies.size() - 1, -1, -1):
+		if _enemies[i].dead:
+			_enemies.remove_at(i)
 
 
 # --- Projectiles & effects ------------------------------------------------
@@ -531,25 +555,25 @@ func _remove_dead_darts() -> void:
 func _update_projectiles(delta: float) -> void:
 	for p in _projectiles:
 		p.set_anchor(_player.pos)
-		for hit in p.update(delta, _darts, _walls):
+		for hit in p.update(delta, _enemies, _walls):
 			_apply_hit(hit)
 
 
 func _apply_hit(hit: Projectile.Hit) -> void:
-	if hit.dart.dead:
+	if hit.enemy.dead:
 		return
-	_damage_dart(hit.dart, hit.pos, hit.color, 1)
+	_damage_enemy(hit.enemy, hit.pos, hit.color, 1)
 
 
-## The player's damage to a dart (a projectile or a dash ram): hit effects and score, and the kill if it was the last hp.
-func _damage_dart(d: Dart, hit_pos: Vector2, hit_color: Color, damage: int) -> void:
+## The player's damage to an enemy (a projectile or a dash ram): hit effects and score, and the kill if it was the last hp.
+func _damage_enemy(d: Enemy, hit_pos: Vector2, hit_color: Color, damage: int) -> void:
 	var killed := d.take_hit(damage)
-	_on_dart_hit(d, hit_pos, hit_color)
+	_on_enemy_hit(d, hit_pos, hit_color)
 	if killed:
-		_on_dart_killed(d, true)
+		_on_enemy_killed(d, true)
 
 
-# Runs after the update, so a projectile that hit a dart on its last frame still counted.
+# Runs after the update, so a projectile that hit an enemy on its last frame still counted.
 func _remove_spent_projectiles() -> void:
 	var bounds := _view_rect()
 	for i in range(_projectiles.size() - 1, -1, -1):
@@ -606,12 +630,11 @@ func _update_effects(delta: float) -> void:
 
 # --- Drawing --------------------------------------------------------------
 
-## The whole arena is neon light on the glow layer: grid, walls, darts, projectiles, particles, rings and the player.
-func _draw_glow() -> void:
-	var g := _glow
+## The whole arena is neon light on the glow layer: grid, walls, enemies, projectiles, particles, rings and the player.
+func _draw_glow(g: GlowCanvas) -> void:
 	_draw_grid(g)
 	_walls.draw_glow(g, _view_rect())
-	for d in _darts:
+	for d in _enemies:
 		d.draw_glow(g)
 
 	for p in _projectiles:
@@ -638,17 +661,17 @@ func _draw_glow() -> void:
 
 
 ## A dim scrolling neon grid behind everything, endless: it fills whatever part of the world is visible.
-func _draw_grid(ci: CanvasItem) -> void:
+func _draw_grid(g: GlowCanvas) -> void:
 	var view := _view_rect().grow(GRID_STEP)
 	var shift := fmod(_time * GRID_SCROLL_SPEED, GRID_STEP)
 	var x := floorf((view.position.x - shift) / GRID_STEP) * GRID_STEP + shift
 	while x < view.end.x:
-		NeonLine.halo(ci, PackedVector2Array([Vector2(x, view.position.y), Vector2(x, view.end.y)]),
+		NeonLine.halo(g, PackedVector2Array([Vector2(x, view.position.y), Vector2(x, view.end.y)]),
 			GRID_COLOR, _grid_glow)
 		x += GRID_STEP
 	var y := floorf((view.position.y - shift) / GRID_STEP) * GRID_STEP + shift
 	while y < view.end.y:
-		NeonLine.halo(ci, PackedVector2Array([Vector2(view.position.x, y), Vector2(view.end.x, y)]),
+		NeonLine.halo(g, PackedVector2Array([Vector2(view.position.x, y), Vector2(view.end.x, y)]),
 			GRID_COLOR, _grid_glow)
 		y += GRID_STEP
 
@@ -656,4 +679,5 @@ func _draw_grid(ci: CanvasItem) -> void:
 ## The part of the world on screen: the viewport rect seen through the canvas transform (camera, debug zoom).
 ## The arena has no fixed size; the player, spawning, targeting, projectiles, the walls and the grid all use this.
 func _view_rect() -> Rect2:
-	return get_canvas_transform().affine_inverse() * get_viewport_rect()
+	var viewport := get_viewport()
+	return viewport.canvas_transform.affine_inverse() * viewport.get_visible_rect()

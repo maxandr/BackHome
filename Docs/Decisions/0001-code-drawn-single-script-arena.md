@@ -1,5 +1,7 @@
 # 0001. One root script builds and draws the arena in code
 
+Partly superseded by [ADR 0009](0009-arena-3d-rendering.md) (the arena renders in 3D).
+
 Amended by [ADR 0003](0003-enemies-in-own-scripts.md): enemy types live in their own scripts.
 
 ## Context

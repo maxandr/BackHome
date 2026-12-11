@@ -2,7 +2,7 @@ class_name MissileWeapon
 extends Weapon
 ## Swarm: homing missiles launched along the muzzle's direction (`count` > 1 fans them evenly around it); each
 ## flies straight for a moment, then
-## turns toward the nearest dart and explodes on contact, damaging every dart in the blast.
+## turns toward the nearest enemy and explodes on contact, damaging every enemy in the blast.
 
 const LAUNCH_SPEED := 260.0
 const MAX_SPEED := 760.0
@@ -54,14 +54,14 @@ class Missile extends Projectile:
 		color = missile_color
 		trail.append(start)
 
-	func update(delta: float, darts: Array[Dart], walls: ArenaWalls) -> Array[Hit]:
+	func update(delta: float, enemies: Array[Enemy], walls: ArenaWalls) -> Array[Hit]:
 		if exploding:
 			blast_time += delta
 			return []
 		age += delta
 		prev_pos = pos
 		if age >= ARM_TIME:
-			var target := Projectile.nearest_dart(darts, pos, SEEK_RANGE)
+			var target := Projectile.nearest_enemy(enemies, pos, SEEK_RANGE)
 			if target != null:
 				heading = rotate_toward(heading, (target.pos - pos).angle(), TURN_RATE * delta)
 		speed = minf(speed + ACCEL * delta, MAX_SPEED)
@@ -73,8 +73,8 @@ class Missile extends Projectile:
 		trail.append(pos)
 		if trail.size() > TRAIL_POINTS:
 			trail.remove_at(0)
-		if hit_wall or age >= LIFE or _touches_dart(darts):
-			return _explode(darts)
+		if hit_wall or age >= LIFE or _touches_enemy(enemies):
+			return _explode(enemies)
 		return []
 
 	func is_spent(bounds: Rect2) -> bool:
@@ -85,30 +85,30 @@ class Missile extends Projectile:
 	func muzzle_pos() -> Vector2:
 		return _start
 
-	func draw_glow(ci: CanvasItem) -> void:
+	func draw_glow(g: GlowCanvas) -> void:
 		if exploding:
 			var k := clampf(blast_time / BLAST_TIME, 0.0, 1.0)
 			var radius := BLAST_RADIUS * (1.0 - (1.0 - k) * (1.0 - k))
-			NeonLine.halo(ci, NeonLine.circle_points(pos, radius, BLAST_SEGMENTS), color, _blast_glow, 1.0 - k)
+			NeonLine.halo(g, NeonLine.circle_points(pos, radius, BLAST_SEGMENTS), color, _blast_glow, 1.0 - k)
 			return
-		NeonLine.halo(ci, trail, color, _glow, TRAIL_STRENGTH)
+		NeonLine.halo(g, trail, color, _glow, TRAIL_STRENGTH)
 		var head := pos - Vector2.from_angle(heading) * HEAD_LENGTH
-		NeonLine.halo(ci, PackedVector2Array([head, pos]), color.lightened(0.5), _glow)
+		NeonLine.halo(g, PackedVector2Array([head, pos]), color.lightened(0.5), _glow)
 
-	func _touches_dart(darts: Array[Dart]) -> bool:
-		for d in darts:
+	func _touches_enemy(enemies: Array[Enemy]) -> bool:
+		for d in enemies:
 			if not d.dead and d.hits_segment(prev_pos, pos, HIT_RADIUS):
 				return true
 		return false
 
-	func _explode(darts: Array[Dart]) -> Array[Hit]:
+	func _explode(enemies: Array[Enemy]) -> Array[Hit]:
 		exploding = true
 		var hits: Array[Hit] = []
-		for d in darts:
+		for d in enemies:
 			if d.dead or not d.overlaps_circle(pos, BLAST_RADIUS):
 				continue
 			var hit := Hit.new()
-			hit.dart = d
+			hit.enemy = d
 			hit.pos = d.pos
 			hit.color = color
 			hits.append(hit)
@@ -116,7 +116,7 @@ class Missile extends Projectile:
 
 
 func fire(origin: Vector2, muzzle_radius: float, _aim_dir: Vector2, base_angle: float,
-		_darts: Array[Dart]) -> Array[Projectile]:
+		_enemies: Array[Enemy]) -> Array[Projectile]:
 	var result: Array[Projectile] = []
 	for i in count:
 		var angle := base_angle + TAU * i / count

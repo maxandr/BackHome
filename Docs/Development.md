@@ -30,10 +30,10 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
 - After every code change run the headless load check above; it must print no `SCRIPT ERROR` / parse errors.
 - Gameplay check (F5): the player ring moves with WASD / arrows (and a gamepad, if connected) with no walls: the camera follows it
   and the grid scrolls past; it
-  auto-fires at the nearest dart; a hit dart flashes, three hits kill it with a burst, ring and shake;
-  touching a dart breaks the outermost gear layer (a life only with no layers) and the player blinks; Q / LB sheds a layer; Shift / RB dashes forward along the nose, and a dart rammed by the dash flashes and loses 2 of its 3 hp (a second ram or a bullet finishes it) without hurting the player; at zero lives GAME OVER shows the score and R / Enter / Space /
+  auto-fires at the nearest enemy; a hit dart flashes, three hits kill it with a burst, ring and shake;
+  touching an enemy breaks the outermost gear layer (a life only with no layers) and the player blinks; Q / LB sheds a layer; Shift / RB dashes forward along the nose, and a dart rammed by the dash flashes and loses 2 of its 3 hp (a second ram or a bullet finishes it) without hurting the player; at zero lives GAME OVER shows the score and R / Enter / Space /
   click restarts with full lives.
-  Darts get more numerous and faster over about a minute.
+  Darts get more numerous and faster over about a minute. From the start lime spinning wireframe cubes also appear among the darts: they fly slowly and straight at the player (a sidestep dodges them), flash on a hit and take 5 hits to kill.
 - Map switch check: numpad 1 opens the arena, numpad 2 the emotion lab, numpad 3 the family walk, numpad 4 the neon
   tunnel, numpad 5 the ship gallery, from any map.
 - Ship gallery check (`ship_gallery.tscn`, numpad 5): three rows of labeled neon ships (A1–A6, B1–B6, C1–C3), each with the

@@ -132,7 +132,8 @@ var _next_cue := 0
 var _camera: Camera2D
 var _cam_focus: Callable            # Returns the x the camera eases toward.
 var _cam_zoom := ZOOM_WALK
-var _glow: Node2D
+var _glow: Node2D   ## The glow layer: redraw it each frame, and draw its plain (non-neon) lights on it.
+var _glow_canvas: CanvasGlow
 var _tree_glow := GlowStyles.style("walk_tree", TREE_GLOW)
 var _ground_glow := GlowStyles.style("walk_ground", GROUND_GLOW)
 var _moon_glow := GlowStyles.style("walk_moon", MOON_GLOW)
@@ -206,6 +207,7 @@ func _tinted(preset: Dictionary, color: Color) -> RingMood:
 func _build_glow_layer() -> void:
 	# Additive HDR layer for the halos, drawn behind the solid lines (as in the arena).
 	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
+	_glow_canvas = CanvasGlow.new(_glow)
 
 
 func _build_camera() -> void:
@@ -525,7 +527,7 @@ func _draw() -> void:
 
 
 func _draw_glow() -> void:
-	var g := _glow
+	var g := _glow_canvas
 	_draw_moon(g)
 	for layer in _layers:
 		_draw_tree_layer(g, layer)
@@ -533,13 +535,13 @@ func _draw_glow() -> void:
 	for i in _fireflies.size():
 		var p := _firefly_pos(i)
 		var a := 0.5 + 0.5 * sin(_time * 2.3 + _firefly_phase[i] * 3.0)
-		g.draw_circle(p, 6.0, Color(FIREFLY_COLOR, 0.18 * a))
-		g.draw_circle(p, 1.6, Color(FIREFLY_COLOR, 0.9 * a))
+		_glow.draw_circle(p, 6.0, Color(FIREFLY_COLOR, 0.18 * a))
+		_glow.draw_circle(p, 1.6, Color(FIREFLY_COLOR, 0.9 * a))
 	for a in _actors:
 		a.draw_glow(g)
-	g.draw_circle(_ball_pos, BALL_RADIUS * 2.5, Color(BALL_COLOR, 0.12))
+	_glow.draw_circle(_ball_pos, BALL_RADIUS * 2.5, Color(BALL_COLOR, 0.12))
 	for p in _particles:
-		g.draw_circle(p.pos, p.size * 3.0, Color(p.color, 0.25 * p.life / p.max_life))
+		_glow.draw_circle(p.pos, p.size * 3.0, Color(p.color, 0.25 * p.life / p.max_life))
 
 
 func _ground_line() -> PackedVector2Array:
@@ -547,12 +549,12 @@ func _ground_line() -> PackedVector2Array:
 
 
 ## The moon's rim and, dimmer, a crescent arc offset inward.
-func _draw_moon(ci: CanvasItem) -> void:
+func _draw_moon(g: GlowCanvas) -> void:
 	var moon := _sky_offset() + MOON_POS
-	NeonLine.halo(ci, NeonLine.circle_points(moon, MOON_RADIUS, MOON_POINTS), MOON_COLOR, _moon_glow)
+	NeonLine.halo(g, NeonLine.circle_points(moon, MOON_RADIUS, MOON_POINTS), MOON_COLOR, _moon_glow)
 	var crescent := NeonLine.arc_points(moon + Vector2(10.0, -6.0), MOON_RADIUS * 0.85, PI * 0.55, PI * 1.45,
 		MOON_POINTS / 2)
-	NeonLine.halo(ci, crescent, MOON_COLOR, _moon_glow, CRESCENT_STRENGTH)
+	NeonLine.halo(g, crescent, MOON_COLOR, _moon_glow, CRESCENT_STRENGTH)
 
 
 ## Sky drawn almost fixed to the camera: it moves at (1 - SKY_PARALLAX) of the camera speed.
@@ -568,13 +570,13 @@ func _draw_sky() -> void:
 
 
 ## Draws a tree layer's dimmed NeonLine halos.
-func _draw_tree_layer(ci: CanvasItem, layer: TreeLayer) -> void:
+func _draw_tree_layer(g: GlowCanvas, layer: TreeLayer) -> void:
 	var cam_x := _camera.position.x if _camera != null else 0.0
-	ci.draw_set_transform(Vector2(cam_x * (1.0 - layer.parallax), 0.0))
+	g.set_transform(Transform2D(0.0, Vector2(cam_x * (1.0 - layer.parallax), 0.0)))
 	for i in layer.halos.size():
 		var col := layer.colors[i]
-		NeonLine.draw_halo(ci, layer.halos[i], col, _tree_glow, col.a)
-	ci.draw_set_transform(Vector2.ZERO)
+		NeonLine.draw_halo(g, layer.halos[i], col, _tree_glow, col.a)
+	g.set_transform(Transform2D.IDENTITY)
 
 
 func _firefly_pos(i: int) -> Vector2:

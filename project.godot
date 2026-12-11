@@ -21,6 +21,7 @@ MapSwitcher="*res://scripts/map_switcher.gd"
 GlowStyles="*res://scripts/glow_styles.gd"
 GlowTuner="*res://scripts/glow_tuner.gd"
 DebugControls="*res://scripts/debug_controls.gd"
+MeshEdgeCache="*res://scripts/mesh_edge_cache.gd"
 
 [display]
 

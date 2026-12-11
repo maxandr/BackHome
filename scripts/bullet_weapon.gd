@@ -19,7 +19,7 @@ var aimed := true            ## true: the volley is centered on the aim directio
 var lanes := 0.0             ## Sideways spacing between the bullets' start points, 0 = all from one point.
 
 
-## One bullet: flies straight, hits the first dart its swept segment touches.
+## One bullet: flies straight, hits the first enemy its swept segment touches.
 class Bullet extends Projectile:
 	var pos: Vector2
 	var prev_pos: Vector2
@@ -37,20 +37,20 @@ class Bullet extends Projectile:
 		vel = dir * SPEED
 		color = bullet_color
 
-	func update(delta: float, darts: Array[Dart], walls: ArenaWalls) -> Array[Hit]:
+	func update(delta: float, enemies: Array[Enemy], walls: ArenaWalls) -> Array[Hit]:
 		prev_pos = pos
 		pos += vel * delta
 		life -= delta
 		var wall_hit := walls.segment_hit(prev_pos, pos, RADIUS)
 		if wall_hit != Vector2.INF:
-			pos = wall_hit   # A dart before the wall is still hit: the test below only covers up to the wall.
+			pos = wall_hit   # An enemy before the wall is still hit: the test below only covers up to the wall.
 			_spent = true
 		var hits: Array[Hit] = []
-		for d in darts:
+		for d in enemies:
 			if d.dead or not d.hits_segment(prev_pos, pos, RADIUS):
 				continue
 			var hit := Hit.new()
-			hit.dart = d
+			hit.enemy = d
 			hit.pos = pos
 			hit.color = color
 			hits.append(hit)
@@ -64,13 +64,13 @@ class Bullet extends Projectile:
 	func muzzle_pos() -> Vector2:
 		return _start
 
-	func draw_glow(ci: CanvasItem) -> void:
+	func draw_glow(g: GlowCanvas) -> void:
 		var tail := pos - vel.normalized() * TAIL
-		NeonLine.halo(ci, PackedVector2Array([tail, pos]), color, _glow)
+		NeonLine.halo(g, PackedVector2Array([tail, pos]), color, _glow)
 
 
 func fire(origin: Vector2, muzzle_radius: float, aim_dir: Vector2, base_angle: float,
-		_darts: Array[Dart]) -> Array[Projectile]:
+		_enemies: Array[Enemy]) -> Array[Projectile]:
 	var bullets: Array[Projectile] = []
 	var dirs := directions(aim_dir, base_angle)
 	for i in dirs.size():

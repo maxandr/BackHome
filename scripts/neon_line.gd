@@ -56,10 +56,15 @@ class Style:
 	func extent() -> float:
 		return width * 0.5 + reach
 
-	func _data_image() -> Image:
+	## The style as one color (core, fade, brightness, half width * BAND_SCALE): the data texture's pixel, and the
+	## per-vertex style of `WorldGlow`.
+	func data_color() -> Color:
 		var e := extent()
+		return Color(core / e, fade, brightness, width * 0.5 / e * BAND_SCALE)
+
+	func _data_image() -> Image:
 		var img := Image.create(1, 1, false, Image.FORMAT_RGBAF)
-		img.set_pixel(0, 0, Color(core / e, fade, brightness, width * 0.5 / e * BAND_SCALE))
+		img.set_pixel(0, 0, data_color())
 		return img
 
 
@@ -73,9 +78,10 @@ class HaloShape:
 
 
 ## Sets up neon glow for a map: turns on HDR 2D for its viewport, adds an additive glow layer behind `root` whose
-## `draw` signal calls `draw_glow` (plain draw calls add as usual, halos are lit by the neon integral), and a
+## `draw` signal calls `draw_glow` (halos are lit by the neon integral; wrap the layer in a `CanvasGlow` to add them,
+## plain draw calls on the layer add as usual), and a
 ## full-screen tone mapping pass on `TONEMAP_LAYER` that uses `tonemap`: one material shared by every map, so an
-## exposure change applies everywhere (`GlowStyles` owns it). Returns the glow layer to draw on and queue redraws of.
+## exposure change applies everywhere (`GlowStyles` owns it). Returns the glow layer to wrap in a `CanvasGlow` and queue redraws of.
 static func add_glow(root: Node2D, draw_glow: Callable, tonemap: ShaderMaterial) -> Node2D:
 	root.get_viewport().use_hdr_2d = true
 	var glow := Node2D.new()
@@ -84,6 +90,13 @@ static func add_glow(root: Node2D, draw_glow: Callable, tonemap: ShaderMaterial)
 	root.add_child(glow)
 	glow.draw.connect(draw_glow)
 
+	add_tonemap(root, tonemap)
+	return glow
+
+
+## Adds the full-screen tone mapping pass on `TONEMAP_LAYER` under `root` (a 2D or 3D map); `add_glow` and the 3D
+## arena use it. The map's viewport needs `use_hdr_2d`.
+static func add_tonemap(root: Node, tonemap: ShaderMaterial) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = TONEMAP_LAYER
 	var screen := ColorRect.new()
@@ -92,7 +105,6 @@ static func add_glow(root: Node2D, draw_glow: Callable, tonemap: ShaderMaterial)
 	screen.material = tonemap
 	layer.add_child(screen)
 	root.add_child(layer)
-	return glow
 
 
 static func _shader_material(shader: Shader) -> ShaderMaterial:
@@ -101,9 +113,9 @@ static func _shader_material(shader: Shader) -> ShaderMaterial:
 	return mat
 
 
-## Glow of a line; draw it on the layer from `add_glow`. `strength` scales the color (fading, dimming).
-static func halo(ci: CanvasItem, points: PackedVector2Array, color: Color, style: Style, strength := 1.0) -> void:
-	draw_halo(ci, halo_shape(points, style), color, style, strength)
+## Glow of a line, added to `target` (for the layer from `add_glow`, a `CanvasGlow` around it). `strength` scales the color (fading, dimming).
+static func halo(target: GlowCanvas, points: PackedVector2Array, color: Color, style: Style, strength := 1.0) -> void:
+	draw_halo(target, halo_shape(points, style), color, style, strength)
 
 
 ## The halo's geometry for `style`'s extent. Cache it for lines that do not change shape.
@@ -130,21 +142,39 @@ static func _build_quads(shape: HaloShape, extent: float) -> void:
 		var back := a - dir * extent
 		var front := b + dir * extent
 		shape.quads.append(PackedVector2Array([back + side, front + side, front - side, back - side]))
-		# UV = ((L/2 - x) / E, (L/2 + x) / E), E the extent, x from the midpoint: at the back end x = -(L/2 + E).
-		var far := length / extent + 1.0
-		shape.uvs.append(PackedVector2Array([Vector2(far, -1.0), Vector2(-1.0, far), Vector2(-1.0, far),
-			Vector2(far, -1.0)]))
+		shape.uvs.append(segment_uvs(length, extent))
 
 
-## Draws a halo shape with `style`; rebuilds the shape first if the style's extent changed since it was built.
-static func draw_halo(ci: CanvasItem, shape: HaloShape, color: Color, style: Style, strength := 1.0) -> void:
-	if shape.extent != style.extent():
-		_build_quads(shape, style.extent())
+## The shader's segment coordinates for the 4 corners of a halo quad (back + side, front + side, front - side,
+## back - side) of a segment `length` long with halo `extent`:
+## UV = ((L/2 - x) / E, (L/2 + x) / E), x from the midpoint: at the back end x = -(L/2 + E).
+static func segment_uvs(length: float, extent: float) -> PackedVector2Array:
+	var far := length / extent + 1.0
+	return PackedVector2Array([Vector2(far, -1.0), Vector2(-1.0, far), Vector2(-1.0, far), Vector2(far, -1.0)])
+
+
+## The per-vertex colors of a halo quad: `color` scaled by `strength`, the across-the-line coordinate in alpha.
+static func quad_colors(color: Color, strength: float) -> PackedColorArray:
 	var colors := PackedColorArray()
 	for s in QUAD_SIDES:
 		colors.append(Color(color.r * strength, color.g * strength, color.b * strength, s))
+	return colors
+
+
+## Glow of 3D segments given as point pairs (a0, b0, a1, b1, ...) in world space, added to `target`.
+static func halo_3d(target: GlowCanvas, segments: PackedVector3Array, color: Color, style: Style,
+		strength := 1.0) -> void:
+	for i in range(0, segments.size() - 1, 2):
+		target.add_segment_3d(segments[i], segments[i + 1], color, style, strength)
+
+
+## Draws a halo shape with `style`; rebuilds the shape first if the style's extent changed since it was built.
+static func draw_halo(target: GlowCanvas, shape: HaloShape, color: Color, style: Style, strength := 1.0) -> void:
+	if shape.extent != style.extent():
+		_build_quads(shape, style.extent())
+	var colors := quad_colors(color, strength)
 	for i in shape.quads.size():
-		ci.draw_primitive(shape.quads[i], colors, shape.uvs[i], style.data)
+		target.add_quad(shape.quads[i], colors, shape.uvs[i], style)
 
 
 ## Points of an arc from angle `from` to `to` (radians), `segments` segments.

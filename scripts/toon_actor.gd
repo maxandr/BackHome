@@ -3,7 +3,7 @@ extends RefCounted
 ## A character of the family walk cartoon: a faceless neon outline of any shape that acts with its whole body.
 ## Plain data class (ADR 0001): it walks along the ground toward a target x, leans toward what it looks at,
 ## nods (the top bends, the base stays) and jumps. Its outline moves with a RingMood through a MoodBlend, so the shared ring emotions
-## (joy hops, squash) work on any shape. Draws itself through a passed CanvasItem and knows nothing about the scene.
+## (joy hops, squash) work on any shape. Draws itself through a passed GlowCanvas and knows nothing about the scene.
 
 const OUTLINE_STEP := 3.0           # Outline resample step, so moods deform straight edges smoothly.
 const CIRCLE_POINTS := 48
@@ -199,5 +199,5 @@ func _world_outline() -> PackedVector2Array:
 # --- Drawing ---
 
 ## The figure is only its neon glow: hollow, with no solid line.
-func draw_glow(ci: CanvasItem) -> void:
-	NeonLine.halo(ci, _world_outline(), color(), _glow)
+func draw_glow(g: GlowCanvas) -> void:
+	NeonLine.halo(g, _world_outline(), color(), _glow)

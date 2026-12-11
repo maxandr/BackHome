@@ -12,7 +12,8 @@ description: Архитектор игры BackHome (Godot 4.7, GDScript, 2D н�
 ## Контекст проекта (проверяй, не полагайся на память)
 
 - Godot 4.7, Mobile renderer, GDScript со статической типизацией. Одиночная игра, сети нет.
-- Главная сцена `2dScene.tscn` — один корневой `Node2D` со скриптом `scripts/neon_arena.gd`.
+- Главная сцена `2dScene.tscn` — один корневой `Node3D` со скриптом `scripts/neon_arena.gd`: симуляция
+  плоская (`Vector2`), рендер в 3D (ADR 0009), неон рисуется через `GlowCanvas` / `WorldGlow`.
   Всё создаётся и рисуется в коде, сущности — внутренние data-классы без нод (ADR 0001).
 - Ввод — через действия Input Map (ADR 0002).
 - Перед проектированием прочитай `AGENTS.md`, `Docs/ProjectMap.md`, `Docs/Architecture.md` и код в зоне задачи.

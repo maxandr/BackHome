@@ -6,7 +6,7 @@ extends RefCounted
 
 ## One damage event for the root to apply.
 class Hit:
-	var dart: Dart
+	var enemy: Enemy
 	var pos: Vector2
 	var color: Color
 
@@ -15,9 +15,9 @@ var color := Color.WHITE
 var leader := false   ## First projectile of a volley: the root makes one muzzle burst at `muzzle_pos()`.
 
 
-## Moves / animates and returns the hits of this frame. Must skip dead darts and never call `take_hit` itself.
+## Moves / animates and returns the hits of this frame. Must skip dead enemies and never call `take_hit` itself.
 ## `walls` stop the projectile (`ArenaWalls.segment_hit`); the root always passes them.
-func update(_delta: float, _darts: Array[Dart], _walls: ArenaWalls) -> Array[Hit]:
+func update(_delta: float, _enemies: Array[Enemy], _walls: ArenaWalls) -> Array[Hit]:
 	return []
 
 
@@ -36,15 +36,15 @@ func set_anchor(_pos: Vector2) -> void:
 	pass
 
 
-func draw_glow(_ci: CanvasItem) -> void:
+func draw_glow(_g: GlowCanvas) -> void:
 	pass
 
 
-## The nearest live dart within `max_dist` of `from` that is not in `exclude`; null if there is none.
-static func nearest_dart(darts: Array[Dart], from: Vector2, max_dist: float, exclude: Array[Dart] = []) -> Dart:
-	var best: Dart = null
+## The nearest live enemy within `max_dist` of `from` that is not in `exclude`; null if there is none.
+static func nearest_enemy(enemies: Array[Enemy], from: Vector2, max_dist: float, exclude: Array[Enemy] = []) -> Enemy:
+	var best: Enemy = null
 	var best_dist := max_dist * max_dist
-	for d in darts:
+	for d in enemies:
 		if d.dead or exclude.has(d):
 			continue
 		var dist := d.pos.distance_squared_to(from)

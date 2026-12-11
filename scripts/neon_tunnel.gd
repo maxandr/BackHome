@@ -84,7 +84,8 @@ class Solid:
 	var hue: float
 
 
-var _glow: Node2D
+var _glow: Node2D   ## The glow layer: redraw it each frame.
+var _glow_canvas: CanvasGlow
 var _grid_glow := GlowStyles.style("tunnel_grid", GRID_GLOW)
 var _solid_glow := GlowStyles.style("tunnel_solid", SOLID_GLOW)
 var _spark_glow := GlowStyles.style("tunnel_spark", SPARK_GLOW)
@@ -117,6 +118,7 @@ func _ready() -> void:
 	for i in SPARK_COUNT:
 		_sparks.append(_new_spark(_rng.randf_range(Z_NEAR, Z_FAR)))
 	_glow = NeonLine.add_glow(self, _draw_glow, GlowStyles.tonemap_material())
+	_glow_canvas = CanvasGlow.new(_glow)
 	_update_view(0.0)
 
 
@@ -239,7 +241,7 @@ func _segment(a: Vector3, b: Vector3, color: Color, style: NeonLine.Style, stren
 		a = a.lerp(b, (Z_NEAR - a.z) / (b.z - a.z))
 	elif b.z < Z_NEAR:
 		b = b.lerp(a, (Z_NEAR - b.z) / (a.z - b.z))
-	NeonLine.halo(_glow, PackedVector2Array([_project(a), _project(b)]), color, style, strength)
+	NeonLine.halo(_glow_canvas, PackedVector2Array([_project(a), _project(b)]), color, style, strength)
 
 
 # --- Drawing ---
@@ -257,7 +259,7 @@ func _draw_grid() -> void:
 		var points := PackedVector2Array()
 		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)]:
 			points.append(_project(Vector3(corner.x, corner.y, z)))
-		NeonLine.halo(_glow, points, _hue_color(0.0, z), _grid_glow, _fade(z) * beat)
+		NeonLine.halo(_glow_canvas, points, _hue_color(0.0, z), _grid_glow, _fade(z) * beat)
 
 	var near := Z_NEAR
 	for far in _ring_depths:

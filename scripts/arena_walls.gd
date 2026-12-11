@@ -3,7 +3,7 @@ extends RefCounted
 ## Neon walls scattered over the endless arena as obstacles: generated lazily per world chunk, answers collision
 ## queries and draws itself.
 ## Plain data class (ADR 0001): it knows nothing about the root script; the root passes in the visible rect and the
-## players / darts / projectiles ask it questions.
+## players / enemies / projectiles ask it questions.
 
 const CHUNK_SIZE := 640.0
 const WALLS_PER_CHUNK_MAX := 2      # Each chunk gets 0..this many walls.
@@ -106,13 +106,13 @@ func segment_hit(from: Vector2, to: Vector2, radius: float) -> Vector2:
 
 
 ## The walls on screen as neon outlines.
-func draw_glow(ci: CanvasItem, view: Rect2) -> void:
+func draw_glow(g: GlowCanvas, view: Rect2) -> void:
 	for w in _walls_near(view):
 		if not w.bounds().intersects(view):
 			continue
 		var outline := w.corners(0.0)
 		outline.append(outline[0])
-		NeonLine.halo(ci, outline, COLOR, _glow)
+		NeonLine.halo(g, outline, COLOR, _glow)
 
 
 func _resolve(pos: Vector2, radius: float, walls: Array[Wall]) -> Vector2:

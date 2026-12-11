@@ -115,7 +115,7 @@ func tips(pose: ShipPose) -> PackedVector2Array:
 
 
 ## `spread` pushes a dropped module outward (0 while worn).
-func draw_glow(ci: CanvasItem, pose: ShipPose, strength := 1.0, spread := 0.0) -> void:
+func draw_glow(g: GlowCanvas, pose: ShipPose, strength := 1.0, spread := 0.0) -> void:
 	var brightness := strength * (1.0 + kick * KICK_GLOW)
 	if orbit_radius <= 0.0:
 		var shift := RECOIL * _recoil_curve() + spread
@@ -123,11 +123,11 @@ func draw_glow(ci: CanvasItem, pose: ShipPose, strength := 1.0, spread := 0.0) -
 			var points := PackedVector3Array()
 			for p: Vector2 in stroke:
 				points.append(_hull_point(p, shift))
-			NeonLine.halo(ci, pose.project_points(points), color, _glow, brightness * pose.shade(points))
+			NeonLine.halo(g, pose.project_points(points), color, _glow, brightness * pose.shade(points))
 		return
 	for frame in _drone_frames(pose, spread):
 		for stroke: Array in strokes:
-			NeonLine.halo(ci, frame * PackedVector2Array(stroke), color, _glow, brightness)
+			NeonLine.halo(g, frame * PackedVector2Array(stroke), color, _glow, brightness)
 
 
 ## The 3D ship-local point of a hull module's 2D point, pushed back along the ship by `shift` px.
