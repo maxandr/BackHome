@@ -54,6 +54,9 @@ $godot = "D:\Engines\Godot_v4.7.2-stable_win64\Godot_v4.7.2-stable_win64_console
   and slows it down, a wheel click sets speed 1; Shift + wheel zooms in and out about the screen center (HUD stays put),
   Shift + wheel click sets zoom 1. In the arena, zoomed out, the grid still fills the screen, darts still appear
   beyond the screen edge and the camera keeps following the ring.
+- Cheats check: on any map F3 or the tab at the right edge (below the readout) slides the cheats drawer in and out;
+  in the arena F2 or the checkbox turns “Player never fires” on (row and tab highlighted, also with the drawer
+  closed) and the ring stops firing; F2 again brings firing back.
 - Visuals and feel (glow, shake, tuning) need a manual look; say so in the report.
 
 ## Documentation check

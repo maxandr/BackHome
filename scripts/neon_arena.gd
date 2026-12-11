@@ -289,6 +289,8 @@ func _update_player(delta: float) -> void:
 	_check_dash_snap()
 	_extend_trail()
 	_drop_ghosts(delta)
+	if Cheats.is_on(InputActions.CHEAT_NO_FIRE):
+		return
 	var target := _find_target()
 	var aim_dir := Vector2.ZERO
 	if target != null:

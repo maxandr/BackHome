@@ -20,6 +20,7 @@ and source files. Verify details against the code before editing.
 | Rendering: background grid, additive glow, HUD | [Rendering](Architecture.md#rendering) · [HUD](Architecture.md#hud) | [ADR 0009](Decisions/0009-arena-3d-rendering.md) · [neon_arena.gd](../scripts/neon_arena.gd) `_build_world`, `_draw_glow`, `_draw_grid`, `_build_hud`; [neon_line.gd](../scripts/neon_line.gd) · [glow_canvas.gd](../scripts/glow_canvas.gd) · [world_glow.gd](../scripts/world_glow.gd) · [view_camera_3d.gd](../scripts/view_camera_3d.gd); glow presets `*_GLOW` |
 | In-game glow tuner (F1): live glow sliders, Save | [ADR 0006](Decisions/0006-in-game-glow-tuner.md) · [Rendering](Architecture.md#rendering) | [glow_tuner.gd](../scripts/glow_tuner.gd) · [glow_styles.gd](../scripts/glow_styles.gd) |
 | Debug speed (wheel) and zoom (Shift + wheel), top-right readout | [Maps](Architecture.md#maps) | [debug_controls.gd](../scripts/debug_controls.gd) |
+| Cheats drawer (right edge, F3): no-fire (F2) | [Maps](Architecture.md#maps) | [cheats.gd](../scripts/cheats.gd) · [side_drawer.gd](../scripts/side_drawer.gd) · [neon_arena.gd](../scripts/neon_arena.gd) `_update_player` |
 | Input bindings | [ADR 0002](Decisions/0002-input-map-actions.md) | [project.godot](../project.godot) `[input]` · [input_actions.gd](../scripts/input_actions.gd) |
 | Running, verification, documentation check | [Development](Development.md) | [verify_project_docs.gd](../tools/verify_project_docs.gd) |
 

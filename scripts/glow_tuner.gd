@@ -6,8 +6,6 @@ extends CanvasLayer
 
 const LAYER := 100                     # Above every map's HUD.
 const PANEL_WIDTH := 320.0
-const SLIDE_TIME := 0.2
-const TAB_SIZE := Vector2(28.0, 72.0)
 const LABEL_WIDTH := 80.0
 const VALUE_WIDTH := 48.0
 const PANEL_COLOR := Color(0.06, 0.06, 0.1, 0.9)
@@ -27,56 +25,32 @@ const RANGES: Dictionary[String, Vector3] = {
 const EXPOSURE_RANGE := Vector3(0.1, 10.0, 0.001)
 const LOG_FIELDS: Array[String] = ["brightness", "core", "reach", "exposure"]
 
-var _drawer: Control
-var _tab: Button
+var _drawer: SideDrawer
 var _rows: VBoxContainer
 var _status: Label
-var _open := false
-var _tween: Tween
 
 
 func _ready() -> void:
 	layer = LAYER
 	_build_drawer()
-	_drawer.position.x = -PANEL_WIDTH
 	get_tree().scene_changed.connect(_rebuild_rows)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(InputActions.TOGGLE_GLOW_TUNER):
 		get_viewport().set_input_as_handled()
-		_toggle()
-
-
-func _toggle() -> void:
-	_open = not _open
-	_tab.text = "<" if _open else ">"
-	if _open:
-		_rebuild_rows()
-	if _tween != null:
-		_tween.kill()
-	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_ignore_time_scale()
-	_tween.tween_property(_drawer, "position:x", 0.0 if _open else -PANEL_WIDTH, SLIDE_TIME)
+		_drawer.toggle()
 
 
 # --- Layout ---
 
 func _build_drawer() -> void:
-	_drawer = Control.new()
-	_drawer.anchor_bottom = 1.0
-	_drawer.offset_right = PANEL_WIDTH
-	_drawer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drawer = SideDrawer.new(SideDrawer.Edge.LEFT, PANEL_WIDTH, 0.0, PANEL_COLOR, PANEL_MARGIN)
+	_drawer.toggled.connect(func(open: bool) -> void:
+		if open:
+			_rebuild_rows())
 	add_child(_drawer)
-
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = PANEL_COLOR
-	bg.set_content_margin_all(PANEL_MARGIN)
-	panel.add_theme_stylebox_override("panel", bg)
-	_drawer.add_child(panel)
-	var box := VBoxContainer.new()
-	panel.add_child(box)
+	var box := _drawer.content
 
 	var header := HBoxContainer.new()
 	box.add_child(header)
@@ -102,14 +76,6 @@ func _build_drawer() -> void:
 	_rows = VBoxContainer.new()
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_rows)
-
-	_tab = _button(">")
-	_tab.position = Vector2(PANEL_WIDTH, 0.0)
-	_tab.size = TAB_SIZE
-	for state in ["normal", "hover", "pressed"]:
-		_tab.add_theme_stylebox_override(state, bg)
-	_tab.pressed.connect(_toggle)
-	_drawer.add_child(_tab)
 
 
 ## One slider row per field of every style registered now (the current map's), plus the exposure.

@@ -34,6 +34,13 @@ Dependencies point one way: systems never call back into the root script's drawi
   maps need no code for it; CanvasLayer HUDs are not zoomed. Speed and zoom persist across map switches. A readout
   at the top right shows speed, zoom and FPS, highlighted while either is not 1. Tweens that must not slow down
   (the glow tuner's slide) use `set_ignore_time_scale()`.
+- The `Cheats` autoload ([cheats.gd](../scripts/cheats.gd), CanvasLayer 100) is on every map: a drawer that slides out from
+  the right edge (its tab or F3, action `toggle_cheats`) with a checkbox per cheat and the cheat's hotkey (read from
+  the Input Map). Hotkeys work with the drawer closed; the tab is highlighted while any cheat is on. A cheat is an
+  entry in `CHEATS` (its `cheat_*` action and a label); the action or the checkbox toggles it and a map asks
+  `Cheats.is_on(action)` where it applies. Both drawers (this and the glow tuner) are a `SideDrawer`
+  ([side_drawer.gd](../scripts/side_drawer.gd)): the panel, the edge tab and the slide, unaffected by the game speed. States persist across map switches. Cheats: `cheat_no_fire` (F2) — the
+  arena skips the player’s targeting and firing (`_update_player`).
 
 ## Frame flow
 
