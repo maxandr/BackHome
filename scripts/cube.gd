@@ -23,7 +23,6 @@ const SPIN_MAX := 3.0
 
 const FLASH_DECAY := 5.0
 const FLASH_WHITEN := 0.7
-const BACK_EDGE_STRENGTH := 0.5   # Edges below the cube's middle are dimmer, which gives depth.
 const CORNER_KEY_SCALE := 100.0   # Mesh-space corners closer than 1 / this are one corner.
 
 # Neon glow (NeonLine.Style preset: brightness, core px, reach px, optional fade). The cube is hollow: only light.
@@ -70,7 +69,7 @@ func outline_points() -> PackedVector2Array:
 	var xf := world_transform()
 	var seen: Dictionary[Vector3i, bool] = {}
 	var points := PackedVector2Array()
-	for v in MeshEdgeCache.edges(MESH):
+	for v in MeshEdgeCache.edges(MESH).points:
 		var key := Vector3i((v * CORNER_KEY_SCALE).round())
 		if seen.has(key):
 			continue
@@ -80,21 +79,9 @@ func outline_points() -> PackedVector2Array:
 	return points
 
 
-## The cube is only light: the mesh's feature edges glow on the glow layer; the lower ones dimmer.
+## The cube is only light: the mesh's feature edges that face the camera glow; back edges are hidden (`MeshGlow`).
 func draw_glow(g: GlowCanvas) -> void:
-	var edge_color := COLOR.lerp(Color.WHITE, flash * FLASH_WHITEN)
-	var xf := world_transform()
-	var edges := MeshEdgeCache.edges(MESH)
-	var upper := PackedVector3Array()
-	var lower := PackedVector3Array()
-	for i in range(0, edges.size() - 1, 2):
-		var a := xf * edges[i]
-		var b := xf * edges[i + 1]
-		var target := upper if (a.y + b.y) * 0.5 >= HOVER_HEIGHT else lower
-		target.append(a)
-		target.append(b)
-	NeonLine.halo_3d(g, upper, edge_color, _edge_glow)
-	NeonLine.halo_3d(g, lower, edge_color, _edge_glow, BACK_EDGE_STRENGTH)
+	MeshGlow.draw(g, MESH, world_transform(), COLOR.lerp(Color.WHITE, flash * FLASH_WHITEN), _edge_glow)
 
 
 func _random_spin() -> float:

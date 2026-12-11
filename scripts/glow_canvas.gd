@@ -3,6 +3,10 @@ extends RefCounted
 ## The target `NeonLine` draws its halo quads into. Entities draw neon light into a GlowCanvas and know nothing about
 ## what renders it (`CanvasGlow` renders onto a 2D layer, `WorldGlow` into the 3D world); subclasses override both methods.
 
+## The camera position in world 3D: 3D segments face it and mesh drawers skip edges turned away from it. The owner of
+## a 3D view sets it every frame before drawing; a 2D canvas leaves it at zero.
+var view_origin := Vector3.ZERO
+
 
 ## Adds one halo quad: 4 points, per-vertex `colors` and shader `uvs` as `NeonLine` builds them, `style.data` is the
 ## style texture. The points are transformed by the current `set_transform`.

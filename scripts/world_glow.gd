@@ -11,8 +11,6 @@ const CUSTOM0_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM
 
 ## The 3D height (y) the 2D quads are lifted to.
 var height := 0.0
-## The camera position that 3D segments face; the arena sets it every frame before drawing.
-var view_origin := Vector3.ZERO
 
 var _instance := MeshInstance3D.new()
 var _mesh := ArrayMesh.new()

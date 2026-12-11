@@ -276,12 +276,12 @@ it; each bobs and sways with flickering exhaust. No gameplay, camera node or inp
   `SPEED_MAX`), sturdier (`MAX_HP` 5) and in a different color (`COLOR`, lime). It flies straight at the player: the
   heading turns toward the player at `TURN_RATE` only, so a sidestep dodges it. Its shape is a `Mesh` resource
   (`MESH`, [cube_enemy.tres](../assets/meshes/cube_enemy.tres), a `BoxMesh`); faces are never drawn, only the mesh's
-  feature edges (`MeshEdgeCache.edges(MESH)`) glow as 3D segments (`NeonLine.halo_3d`, `EDGE_GLOW`), whitening with
-  the hit flash; edges below the cube's middle are dimmer (`BACK_EDGE_STRENGTH`). The cube hovers `HOVER_HEIGHT`
+  feature edges that face the camera glow, through `MeshGlow.draw` (`EDGE_GLOW`), whitening with the hit flash; back
+  edges are hidden, so the cube reads as a solid. The cube hovers `HOVER_HEIGHT`
   above the floor and its orientation (`_basis`) turns by a random spin vector every frame, in real perspective
   (`world_transform()`). The hit circle (`HIT_RADIUS`) ignores the spin and the height.
-- A new mesh enemy: a `Mesh` resource in `assets/meshes/` plus an `Enemy` subclass that draws
-  `MeshEdgeCache.edges(MESH)` transformed to the world through `NeonLine.halo_3d`, as `Cube` does.
+- A new mesh enemy: a `Mesh` resource in `assets/meshes/` plus an `Enemy` subclass whose `draw_glow` calls
+  `MeshGlow.draw(g, MESH, world_transform, color, style)`, as `Cube` does.
 - Look: the same neon style as the family walk, through `NeonLine` ([neon_line.gd](../scripts/neon_line.gd)): hollow,
   only light. The dart's outline (`OUTLINE_GLOW`) is a halo built once per dart in local space (`_local_halo`, the
   shape is rigid) and drawn with `draw_set_transform(pos, heading)`; its spine (`SPINE_GLOW`) whitens with the hit
@@ -379,12 +379,17 @@ Everything is drawn in code; there are no sprites (the only textures are the 1x1
   `draw_primitive`; the arena uses `_world_glow`, which lifts them to 3D (`height`, default 0) and passes each style
   per vertex (`NeonLine.Style.data_color()`), so live glow tuner edits apply.
 - 3D segments: `NeonLine.halo_3d(g, segments, color, style)` draws point pairs given in world 3D through
-  `GlowCanvas.add_segment_3d`. `WorldGlow` makes each a billboard quad facing `view_origin` (the camera position,
+  `GlowCanvas.add_segment_3d`. `WorldGlow` makes each a billboard quad facing `GlowCanvas.view_origin` (the camera position,
   `ViewCamera3D.eye_for(view_rect)`, set by the arena before `_draw_glow`), laid out like the 2D halo quad; `CanvasGlow`
   flattens them to 2D, (x, height, y) to (x, y). Meshes are drawn as neon feature edges: `MeshEdges.extract`
   ([mesh_edges.gd](../scripts/mesh_edges.gd)) welds a `Mesh`'s vertices and keeps boundary edges and creases sharper
-  than the limit (coplanar diagonals dropped), and the `MeshEdgeCache` autoload
+  than the limit (coplanar diagonals dropped), each with its two faces' outward normals (`is_front_facing(i, eye)`
+  tells back edges apart), and the `MeshEdgeCache` autoload
   ([mesh_edge_cache.gd](../scripts/mesh_edge_cache.gd), `SHARP_ANGLE`) caches the result per `Mesh` resource.
+  `MeshGlow` ([mesh_glow.gd](../scripts/mesh_glow.gd)) draws a mesh placed by a world transform: `front_edges` keeps
+  the edges facing the camera (`GlowCanvas.view_origin`, moved into mesh space) and `draw` passes them to
+  `NeonLine.halo_3d`. This is back-face culling, not hidden-line removal: exact for convex meshes, while a concave mesh
+  can show front edges that it hides itself.
 
 ## HUD
 

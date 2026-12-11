@@ -3,15 +3,29 @@ extends RefCounted
 ## Feature edges of a `Mesh`: the edges that make its outline and creases, as point pairs in mesh space. Vertices are
 ## welded by position, so meshes with split vertices (a BoxMesh has 24) give the same edges as shared ones. An edge is
 ## kept if it lies on a boundary or the angle between its two faces' normals exceeds a limit; the diagonals of coplanar
-## triangles are dropped. Pure and stateless; `MeshEdgeCache` caches the result per mesh.
+## triangles are dropped. Each edge also keeps the normals of the two faces that make it a feature, so a drawer can
+## skip back edges (`is_front_facing`). `extract` is pure; `MeshEdgeCache` caches the result per mesh.
 
 const WELD_TOLERANCE := 0.0001   # Positions closer than this are one vertex.
 const MIN_AREA := 1.0e-12        # Triangles with a smaller doubled area are skipped as degenerate.
 
+## The edges as point pairs in mesh space (a0, b0, a1, b1, ...).
+var points := PackedVector3Array()
+## Per edge, the normals of its two faces (n0a, n0b, n1a, n1b, ...), aligned with `points`. A boundary edge has one
+## face; its second normal is zero, so it never counts as a back edge.
+var normals := PackedVector3Array()
 
-## The feature edges of every surface of `mesh` as point pairs (a0, b0, a1, b1, ...). `sharp_angle_deg` is the smallest
-## angle between two adjacent faces' normals that still counts as a crease.
-static func extract(mesh: Mesh, sharp_angle_deg: float) -> PackedVector3Array:
+
+## Whether edge `i` (points `2i`, `2i + 1`) faces `eye`: some face of the edge turns toward it. Everything is in mesh
+## space; for a world eye pass `xf.affine_inverse() * eye`.
+func is_front_facing(i: int, eye: Vector3) -> bool:
+	var to_eye := eye - points[i * 2]
+	return normals[i * 2].dot(to_eye) >= 0.0 or normals[i * 2 + 1].dot(to_eye) >= 0.0
+
+
+## The feature edges of every surface of `mesh`. `sharp_angle_deg` is the smallest angle between two adjacent faces'
+## normals that still counts as a crease.
+static func extract(mesh: Mesh, sharp_angle_deg: float) -> MeshEdges:
 	var ids: Dictionary[Vector3i, int] = {}
 	var positions := PackedVector3Array()
 	var edge_normals: Dictionary[Vector2i, Array] = {}   # Welded vertex id pair (low, high) -> face normals.
@@ -41,7 +55,8 @@ static func _weld(v: Vector3, ids: Dictionary[Vector3i, int], positions: PackedV
 
 static func _add_triangle(vertices: PackedVector3Array, indices: PackedInt32Array, welded: PackedInt32Array, t: int,
 		edge_normals: Dictionary[Vector2i, Array]) -> void:
-	var cross := (vertices[indices[t + 1]] - vertices[indices[t]]).cross(vertices[indices[t + 2]] - vertices[indices[t]])
+	# Godot's front faces wind clockwise, so this order gives the outward normal.
+	var cross := (vertices[indices[t + 2]] - vertices[indices[t]]).cross(vertices[indices[t + 1]] - vertices[indices[t]])
 	if cross.length_squared() < MIN_AREA:
 		return
 	var normal := cross.normalized()
@@ -57,21 +72,25 @@ static func _add_triangle(vertices: PackedVector3Array, indices: PackedInt32Arra
 
 
 static func _keep_sharp(edge_normals: Dictionary[Vector2i, Array], positions: PackedVector3Array,
-		cos_limit: float) -> PackedVector3Array:
-	var result := PackedVector3Array()
+		cos_limit: float) -> MeshEdges:
+	var result := MeshEdges.new()
 	for key in edge_normals:
-		if _is_feature(edge_normals[key], cos_limit):
-			result.append(positions[key.x])
-			result.append(positions[key.y])
+		var pair := _feature_normals(edge_normals[key], cos_limit)
+		if pair.is_empty():
+			continue
+		result.points.append(positions[key.x])
+		result.points.append(positions[key.y])
+		result.normals.append_array(pair)
 	return result
 
 
-## A boundary edge (one face), or one where some pair of faces meets at more than the limit.
-static func _is_feature(normals: Array, cos_limit: float) -> bool:
+## The two normals that make an edge a feature, or empty if it is none: a boundary edge (one face, its normal and
+## zero), or the first pair of faces that meets at more than the limit.
+static func _feature_normals(normals: Array, cos_limit: float) -> PackedVector3Array:
 	if normals.size() < 2:
-		return true
+		return PackedVector3Array([normals[0], Vector3.ZERO])
 	for i in normals.size():
 		for j in range(i + 1, normals.size()):
 			if (normals[i] as Vector3).dot(normals[j]) < cos_limit:
-				return true
-	return false
+				return PackedVector3Array([normals[i], normals[j]])
+	return PackedVector3Array()
